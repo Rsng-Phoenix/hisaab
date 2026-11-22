@@ -25,7 +25,7 @@ Build: `flutter build apk --release --target-platform android-arm64`.
 
 ## Roadmap
 1. Foundation - ledger, add/edit/void with history, Home, Activity, onboarding, settings ✔
-2. Plan - salary breakdown, budgets, savings pots / upcoming payments, subscriptions, reminders, close period
+2. Plan - upcoming payments (save-up / prepaid covered), budget + safe-to-spend, goals, salary breakdown, reminders, close period ✔
 3. People - lend/borrow, split, net balances, share
 4. Payments & data - UPI QR hub, export CSV/PDF, backup/restore, app lock
 5. Polish + independent review
