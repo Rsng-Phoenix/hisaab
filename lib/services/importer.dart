@@ -73,6 +73,7 @@ class Importer {
           salaryDay: pr['salaryDay'] as int?,
           monthlyPaise: pr['monthlyPaise'] as int?,
           name: pr['name'] as String?,
+          since: pr['since'] is String ? DateTime.tryParse(pr['since'] as String) : null,
         ),
       );
     }
