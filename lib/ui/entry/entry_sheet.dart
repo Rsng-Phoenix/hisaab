@@ -6,12 +6,14 @@ import 'package:intl/intl.dart';
 import '../../data/categories.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/people_models.dart';
 import '../../data/plan_icons.dart';
 import '../../data/store.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
+import '../people/split_editor.dart';
 import '../widgets/entry_tile.dart';
 
 /// Opens the add / edit sheet. Returns the saved entry, or null if dismissed.
@@ -55,6 +57,7 @@ class _EntrySheetState extends State<EntrySheet> {
   String _note = '';
   bool _saving = false;
   String? _link; // plan item this entry pays (spent) or saves towards (moved)
+  SplitConfig? _split; // shared with people (new Spent entries only)
   int _shake = 0;
 
   bool get _editing => widget.editing != null;
@@ -143,6 +146,33 @@ class _EntrySheetState extends State<EntrySheet> {
     final state = AppScope.read(context);
     final title = _name.text.trim().isEmpty ? _category : _name.text.trim();
     final base = widget.editing;
+    final split = _split;
+    if (base == null && _kind == EntryKind.spent && split != null) {
+      // Shared: record the deal; your share lands in the ledger as a Spent entry automatically.
+      final deal = state.buildSplit(
+        title: title,
+        total: _paise,
+        config: split,
+        at: _at ?? state.now(),
+        category: _category,
+        note: _note,
+      );
+      if (deal == null) {
+        setState(() => _saving = false);
+        HapticFeedback.heavyImpact();
+        return;
+      }
+      final saved = await state.addDeal(deal);
+      HapticFeedback.mediumImpact();
+      if (!mounted) return;
+      final mine = state.entryForDeal(saved.gid);
+      if (mine == null) {
+        final who = saved.shares.keys.where((k) => k != me).map(state.nameOf).join(', ');
+        toast(context, 'Paid ${rupees(saved.total)} for $who · added to People');
+      }
+      Navigator.pop(context, mine);
+      return;
+    }
     final Entry saved;
     if (base == null) {
       saved = await state.add(
@@ -250,6 +280,16 @@ class _EntrySheetState extends State<EntrySheet> {
         if (item.isGoal) _category = 'Goal';
       }
     });
+  }
+
+  String _splitLabel(AppState state) {
+    final c = _split;
+    if (c == null) return 'Just me';
+    final others = c.people.where((x) => x != me).toList();
+    if (c.payer != me) return 'Paid by ${state.nameOf(c.payer)}';
+    if (!c.people.contains(me) && others.length == 1) return 'For ${state.nameOf(others.first)}';
+    if (c.groupId != null) return state.groupById(c.groupId!)?.name ?? 'Split';
+    return 'Split · ${c.people.length}';
   }
 
   // ---------- pickers ----------
@@ -440,6 +480,22 @@ class _EntrySheetState extends State<EntrySheet> {
                           onTap: _pickWhen,
                         ),
                         PillChip(label: method.name, icon: method.icon, onTap: _pickMethod),
+                        if (!_editing && _kind == EntryKind.spent)
+                          PillChip(
+                            label: _splitLabel(state),
+                            icon: _split == null ? Icons.person_rounded : Icons.call_split_rounded,
+                            color: p.sky,
+                            selected: _split != null,
+                            onTap: () async {
+                              final c = await showSplitSheet(
+                                context,
+                                total: _paise <= 0 ? 100 : _paise,
+                                initial: _split,
+                              );
+                              if (c == null) return;
+                              setState(() => _split = c.people.isEmpty ? null : c);
+                            },
+                          ),
                         _BumpOnChange(
                           value: _important,
                           child: PillChip(

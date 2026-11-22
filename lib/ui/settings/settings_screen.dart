@@ -9,7 +9,7 @@ import '../../theme/theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 
-const appVersion = '1.1.0';
+const appVersion = '1.2.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -108,7 +108,7 @@ class SettingsScreen extends StatelessWidget {
           FadeSlideIn(
             index: 6,
             child: Text(
-              'More sections (People, Payments & UPI, Reminders, Security, Export) arrive with the next updates.',
+              'Payments & UPI, Security and Export arrive with the next update.',
               textAlign: TextAlign.center,
               style: ts(12, 500, p.textFaint, height: 1.4),
             ),

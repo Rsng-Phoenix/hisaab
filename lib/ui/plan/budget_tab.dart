@@ -31,7 +31,7 @@ class _BudgetTabState extends State<BudgetTab> {
     final pic = s.picture(period);
     final room = (pic.moneyIn - pic.committed).clamp(0, 1 << 40);
     final save = (_dragSave?.round() ?? s.plan.saveTarget).clamp(0, room);
-    final free = pic.moneyIn - pic.committed - (pic.saved > save ? pic.saved : save);
+    final free = pic.moneyIn - pic.committed - (pic.saved > save ? pic.saved : save) - pic.withPeople;
     final perDay = pic.daysTotal == 0 ? 0 : free ~/ pic.daysTotal;
     final budgets = s.budgets(period);
 
@@ -58,6 +58,13 @@ class _BudgetTabState extends State<BudgetTab> {
                   label: 'Savings',
                   value: -(pic.saved > save ? pic.saved : save),
                 ),
+                if (pic.withPeople != 0)
+                  _Step(
+                    icon: Icons.people_alt_rounded,
+                    color: p.violet,
+                    label: pic.withPeople > 0 ? 'Lent to people (comes back)' : 'Paid for by others',
+                    value: -pic.withPeople,
+                  ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Divider(color: p.line),

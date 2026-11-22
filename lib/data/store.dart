@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
+import 'people_models.dart';
 import 'plan_models.dart';
 
 /// Storage behind the app. The ledger is append-only: see [Entry].
@@ -20,6 +21,14 @@ abstract class LedgerStore {
   Future<void> savePlan(PlanItem item);
   Future<List<PeriodClose>> closes();
   Future<void> addClose(PeriodClose c);
+  Future<List<Person>> people();
+  Future<void> savePerson(Person p);
+  Future<List<Group>> groups();
+  Future<void> saveGroup(Group g);
+  Future<List<Deal>> currentDeals();
+  Future<List<Deal>> dealHistory(String gid);
+  Future<Deal> addDeal(Deal d);
+  Future<Deal> reviseDeal(Deal d);
 }
 
 String newGid() {
@@ -36,7 +45,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 2;
+  static const schemaVersion = 3;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -151,7 +160,68 @@ class SqlLedgerStore implements LedgerStore {
         CREATE TRIGGER period_closes_no_delete BEFORE DELETE ON period_closes
         BEGIN SELECT RAISE(ABORT, 'Closed periods are final'); END''');
     }
-    // Future versions: `if (from < 3) { ... }` - additive only.
+    if (from < 3) {
+      // v3 (People update): people, groups, deals between people. Additive only.
+      await db.execute('''
+        CREATE TABLE people(
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          phone TEXT NOT NULL DEFAULT '',
+          upi TEXT NOT NULL DEFAULT '',
+          color INTEGER NOT NULL,
+          archived INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        )''');
+      await db.execute('''
+        CREATE TABLE people_groups(
+          id TEXT PRIMARY KEY,
+          name TEXT NOT NULL,
+          icon TEXT NOT NULL,
+          color INTEGER NOT NULL,
+          members TEXT NOT NULL,
+          archived INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL
+        )''');
+      for (final t in ['people', 'people_groups']) {
+        await db.execute('''
+          CREATE TRIGGER ${t}_no_delete BEFORE DELETE ON $t
+          BEGIN SELECT RAISE(ABORT, 'Archive instead of deleting'); END''');
+      }
+      await db.execute('''
+        CREATE TABLE deals(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          gid TEXT NOT NULL,
+          rev INTEGER NOT NULL,
+          kind TEXT NOT NULL,
+          title TEXT NOT NULL,
+          total INTEGER NOT NULL,
+          payer TEXT NOT NULL,
+          shares TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          group_id TEXT,
+          at INTEGER NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          category TEXT NOT NULL DEFAULT 'Other',
+          voided INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          current INTEGER NOT NULL DEFAULT 1,
+          UNIQUE(gid, rev)
+        )''');
+      await db.execute('CREATE INDEX deals_current_at ON deals(current, at)');
+      await db.execute('''
+        CREATE TRIGGER deals_no_delete BEFORE DELETE ON deals
+        BEGIN SELECT RAISE(ABORT, 'Hisaab ledger is append-only'); END''');
+      await db.execute('''
+        CREATE TRIGGER deals_immutable BEFORE UPDATE ON deals
+        WHEN NOT (OLD.current = 1 AND NEW.current = 0
+          AND NEW.id = OLD.id AND NEW.gid = OLD.gid AND NEW.rev = OLD.rev AND NEW.kind = OLD.kind
+          AND NEW.title = OLD.title AND NEW.total = OLD.total AND NEW.payer = OLD.payer
+          AND NEW.shares = OLD.shares AND NEW.mode = OLD.mode AND NEW.group_id IS OLD.group_id
+          AND NEW.at = OLD.at AND NEW.note = OLD.note AND NEW.category = OLD.category
+          AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at)
+        BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''');
+    }
+    // Future versions: `if (from < 4) { ... }` - additive only.
   }
 
   /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).
@@ -226,6 +296,48 @@ class SqlLedgerStore implements LedgerStore {
 
   @override
   Future<void> addClose(PeriodClose c) async => _db.insert('period_closes', c.toRow());
+
+  Future<void> _upsert(String table, String id, Map<String, Object?> row) async {
+    final n = await _db.update(table, row, where: 'id = ?', whereArgs: [id]);
+    if (n == 0) await _db.insert(table, row);
+  }
+
+  @override
+  Future<List<Person>> people() async =>
+      (await _db.query('people', orderBy: 'name COLLATE NOCASE')).map(Person.fromRow).toList();
+
+  @override
+  Future<void> savePerson(Person p) => _upsert('people', p.id, p.toRow());
+
+  @override
+  Future<List<Group>> groups() async =>
+      (await _db.query('people_groups', orderBy: 'created_at DESC')).map(Group.fromRow).toList();
+
+  @override
+  Future<void> saveGroup(Group g) => _upsert('people_groups', g.id, g.toRow());
+
+  @override
+  Future<List<Deal>> currentDeals() async =>
+      (await _db.query('deals', where: 'current = 1', orderBy: 'at DESC, id DESC')).map(Deal.fromRow).toList();
+
+  @override
+  Future<List<Deal>> dealHistory(String gid) async =>
+      (await _db.query('deals', where: 'gid = ?', whereArgs: [gid], orderBy: 'rev ASC')).map(Deal.fromRow).toList();
+
+  @override
+  Future<Deal> addDeal(Deal d) async {
+    final id = await _db.insert('deals', d.toRow(rev: 1, createdAt: DateTime.now()));
+    return Deal.fromRow((await _db.query('deals', where: 'id = ?', whereArgs: [id])).single);
+  }
+
+  @override
+  Future<Deal> reviseDeal(Deal d) => _db.transaction((tx) async {
+    final latest = await tx.rawQuery('SELECT MAX(rev) AS r FROM deals WHERE gid = ?', [d.gid]);
+    final rev = ((latest.first['r'] as int?) ?? 0) + 1;
+    await tx.update('deals', {'current': 0}, where: 'gid = ? AND current = 1', whereArgs: [d.gid]);
+    final id = await tx.insert('deals', d.toRow(rev: rev, createdAt: DateTime.now()));
+    return Deal.fromRow((await tx.query('deals', where: 'id = ?', whereArgs: [id])).single);
+  });
 }
 
 /// In-memory store with the same rules; used by tests and screenshot rendering.
@@ -288,4 +400,53 @@ class MemoryLedgerStore implements LedgerStore {
 
   @override
   Future<void> addClose(PeriodClose c) async => _closes.add(c);
+
+  final _people = <String, Person>{};
+  final _groups = <String, Group>{};
+  final _deals = <Deal>[];
+  final _dealCurrent = <int, bool>{};
+  int _dealId = 0;
+
+  @override
+  Future<List<Person>> people() async =>
+      _people.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+
+  @override
+  Future<void> savePerson(Person p) async => _people[p.id] = p;
+
+  @override
+  Future<List<Group>> groups() async => _groups.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
+  Future<void> saveGroup(Group g) async => _groups[g.id] = g;
+
+  @override
+  Future<List<Deal>> currentDeals() async => _deals.where((d) => _dealCurrent[d.rowId] == true).toList()
+    ..sort((a, b) {
+      final c = b.at.compareTo(a.at);
+      return c != 0 ? c : b.rowId!.compareTo(a.rowId!);
+    });
+
+  @override
+  Future<List<Deal>> dealHistory(String gid) async =>
+      _deals.where((d) => d.gid == gid).toList()..sort((a, b) => a.rev.compareTo(b.rev));
+
+  Deal _insertDeal(Deal d, int rev) {
+    final row = Deal.fromRow({...d.toRow(rev: rev, createdAt: DateTime.now()), 'id': ++_dealId});
+    _deals.add(row);
+    _dealCurrent[row.rowId!] = true;
+    return row;
+  }
+
+  @override
+  Future<Deal> addDeal(Deal d) async => _insertDeal(d, 1);
+
+  @override
+  Future<Deal> reviseDeal(Deal d) async {
+    final h = await dealHistory(d.gid);
+    for (final x in h) {
+      _dealCurrent[x.rowId!] = false;
+    }
+    return _insertDeal(d, (h.isEmpty ? 0 : h.last.rev) + 1);
+  }
 }

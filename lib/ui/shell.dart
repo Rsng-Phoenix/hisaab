@@ -62,7 +62,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final p = context.pal;
     final pages = [
-      HomeScreen(onSeeAll: () => _go(1)),
+      HomeScreen(onSeeAll: () => _go(1), onPeople: () => _go(2)),
       const ActivityScreen(),
       const PeopleScreen(),
       const PlanScreen(),

@@ -21,8 +21,9 @@ import '../widgets/fields.dart';
 import 'close_period_sheet.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onSeeAll});
+  const HomeScreen({super.key, required this.onSeeAll, this.onPeople});
   final VoidCallback onSeeAll;
+  final VoidCallback? onPeople;
 
   String _greeting(DateTime t) {
     if (t.hour < 5) return 'Up late';
@@ -116,6 +117,13 @@ class HomeScreen extends StatelessWidget {
                   index: i++,
                   child: next == null ? const _NextUpEmpty() : _NextUpCard(next: next),
                 ),
+                if (state.youGet != 0 || state.youOwe != 0) ...[
+                  const SizedBox(height: 10),
+                  FadeSlideIn(
+                    index: i++,
+                    child: _PeopleLine(get: state.youGet, owe: state.youOwe, onTap: onPeople),
+                  ),
+                ],
                 const SizedBox(height: 22),
                 FadeSlideIn(
                   index: i++,
@@ -454,6 +462,51 @@ class _NextUpCard extends StatelessWidget {
               ),
             ),
             Text(rupees(next.paise), style: ts(15, 750, p.text, tabular: true)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PeopleLine extends StatelessWidget {
+  const _PeopleLine({required this.get, required this.owe, this.onTap});
+  final int get;
+  final int owe;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Pressable(
+      onTap: onTap,
+      child: Panel(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            Icon(Icons.people_alt_rounded, size: 20, color: p.sky),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text.rich(
+                TextSpan(
+                  style: ts(13.5, 650, p.textDim),
+                  children: [
+                    if (get > 0) ...[
+                      const TextSpan(text: "You'll get "),
+                      TextSpan(text: rupees(get), style: ts(13.5, 800, p.mint)),
+                    ],
+                    if (get > 0 && owe > 0) const TextSpan(text: '  ·  '),
+                    if (owe > 0) ...[
+                      const TextSpan(text: 'You owe '),
+                      TextSpan(text: rupees(owe), style: ts(13.5, 800, p.coral)),
+                    ],
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: p.textFaint),
           ],
         ),
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/app.dart';
 import 'package:hisaab/data/models.dart';
+import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/state/app_state.dart';
@@ -146,6 +147,61 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark'}) async {
   );
   await s.saveProfile(s.profile.copyWith(monthlyPaise: 8530000));
   await s.add(e(EntryKind.spent, 2600, 'Diwali shopping', 'Shopping', 'Card', 35, 17));
+  for (final x in [
+    ('ravi', 'Ravi', 0xFF5AB4FF),
+    ('nisha', 'Nisha', 0xFFFF6FB5),
+    ('sub', 'Vikas', 0xFFFF9F43),
+    ('tej', 'Pooja Shah', 0xFFA594FF),
+  ]) {
+    await s.savePerson(Person(id: x.$1, name: x.$2, color: x.$3, createdAt: DateTime(2026, 10, 1)));
+  }
+  await s.saveGroup(
+    Group(
+      id: 'h52',
+      name: 'Flat 4B',
+      icon: 'home',
+      color: 0xFFA594FF,
+      members: const ['nisha', 'sub', 'tej'],
+      createdAt: DateTime(2026, 10, 1),
+    ),
+  );
+  Future<void> split(
+    String title,
+    int rupees,
+    String payer,
+    List<String> who,
+    int daysAgo, {
+    String? group,
+    String cat = 'Food',
+  }) async {
+    final d = s.buildSplit(
+      title: title,
+      total: rupees * 100,
+      config: SplitConfig(payer: payer, people: who, groupId: group),
+      at: DateTime(now.year, now.month, now.day - daysAgo, 20),
+      category: cat,
+    )!;
+    await s.addDeal(d);
+  }
+
+  final house = ['me', 'nisha', 'sub', 'tej'];
+  await split('November rent', 36000, 'nisha', house, 20, group: 'h52', cat: 'Rent');
+  await split('Groceries (DMart)', 8400, 'me', house, 9, group: 'h52', cat: 'Groceries');
+  await split('Electricity bill', 3200, 'sub', house, 5, group: 'h52', cat: 'Bills');
+  await split('Maid', 4000, 'me', house, 3, group: 'h52', cat: 'Bills');
+  await s.addDeal(
+    Deal(
+      gid: newGid(),
+      title: 'Lent for bike EMI',
+      total: 800000,
+      payer: 'me',
+      shares: const {'ravi': 800000},
+      at: DateTime(2026, 11, 8, 11),
+      createdAt: now,
+    ),
+  );
+  await split('Concert tickets', 4000, 'ravi', ['me', 'ravi'], 6, cat: 'Fun');
+  await split('Dinner at Toit', 2400, 'me', ['me', 'ravi'], 2);
   await s.add(e(EntryKind.spent, 2340, 'Big Bazaar', 'Groceries', 'Card', 6, 18));
   await s.add(e(EntryKind.received, 150, 'Amazon cashback', 'Cashback', 'UPI', 4, 12));
   await s.add(e(EntryKind.spent, 649, 'Netflix', 'Subscriptions', 'Card', 3, 21, remind: DateTime(2026, 11, 28, 10)));
@@ -209,7 +265,8 @@ void main() {
     await _settle(t);
     await t.tap(find.text('Activity').last);
     await _settle(t);
-    await t.ensureVisible(find.text('Show void'));
+    await t.drag(find.text('Received').last, const Offset(-500, 0));
+    await _settle(t);
     await t.pump();
     await t.tap(find.text('Show void'));
     await _settle(t);
@@ -351,5 +408,69 @@ void main() {
     await t.drag(find.byType(CustomScrollView), const Offset(0, -500));
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/17_home_scrolled.png'));
+  });
+
+  Future<void> openPeople(WidgetTester t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.text('People').last);
+    await _settle(t);
+  }
+
+  testWidgets('people list', (t) async {
+    await openPeople(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/20_people.png'));
+  });
+
+  testWidgets('groups list', (t) async {
+    await openPeople(t);
+    await t.tap(find.text('Groups'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/21_groups.png'));
+  });
+
+  testWidgets('group balances', (t) async {
+    await openPeople(t);
+    await t.tap(find.text('Groups'));
+    await _settle(t);
+    await t.tap(find.text('Flat 4B'));
+    await _settle(t);
+    await t.tap(find.text('Vikas').first);
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/22_group.png'));
+  });
+
+  testWidgets('person page', (t) async {
+    await openPeople(t);
+    await t.tap(find.text('Ravi'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/23_person.png'));
+  });
+
+  testWidgets('split from the add sheet', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.byIcon(Icons.add_rounded));
+    await _settle(t);
+    for (final k in ['1', '2', '0', '0']) {
+      await t.tap(find.text(k).last);
+    }
+    await t.tap(find.text('Just me'));
+    await _settle(t);
+    await t.tap(find.text('Ravi').last);
+    await t.tap(find.text('Nisha').last);
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/24_split.png'));
+  });
+
+  testWidgets('settle up', (t) async {
+    await openPeople(t);
+    await t.tap(find.text('Ravi'));
+    await _settle(t);
+    await t.tap(find.text('Settle'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/25_settle.png'));
   });
 }

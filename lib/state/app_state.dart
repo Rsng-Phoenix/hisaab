@@ -7,8 +7,10 @@ import 'package:intl/intl.dart';
 import '../data/categories.dart';
 import '../data/models.dart';
 import '../data/money.dart';
+import '../data/people_models.dart';
 import '../data/plan_models.dart';
 import '../data/store.dart';
+import '../logic/people_math.dart';
 import '../logic/period.dart';
 import '../logic/plan_math.dart';
 import '../services/reminders.dart';
@@ -56,6 +58,9 @@ class AppState extends ChangeNotifier {
   List<Entry> entries = const [];
   List<PlanItem> plans = const [];
   List<PeriodClose> closes = const [];
+  List<Person> people = const [];
+  List<Group> groups = const [];
+  List<Deal> deals = const [];
   bool ready = false;
 
   /// Bumped whenever an entry is saved, so widgets can play a "just changed" animation.
@@ -69,6 +74,9 @@ class AppState extends ChangeNotifier {
     entries = await store.currentEntries();
     plans = await store.plans();
     closes = await store.closes();
+    people = await store.people();
+    groups = await store.groups();
+    deals = await store.currentDeals();
     ready = true;
     notifyListeners();
     _scheduleReminders();
@@ -142,7 +150,12 @@ class AppState extends ChangeNotifier {
       if (!i.archived || sl.paidHere > 0) committed += sl.reserve;
     }
     final daysTotal = p.end.difference(p.start).inDays;
+    var withPeople = 0;
+    for (final d in deals) {
+      if (p.contains(d.at)) withPeople += d.myDelta;
+    }
     return MonthPicture(
+      withPeople: withPeople,
       income: profile.monthlyPaise,
       received: received,
       committed: committed,
@@ -375,6 +388,156 @@ class AppState extends ChangeNotifier {
       if (e.gid == gid) return e;
     }
     return null;
+  }
+
+  // ---------------- people ----------------
+
+  List<Person> get activePeople => people.where((x) => !x.archived).toList();
+  List<Group> get activeGroups => groups.where((x) => !x.archived).toList();
+
+  Person? personById(String id) {
+    for (final x in people) {
+      if (x.id == id) return x;
+    }
+    return null;
+  }
+
+  Group? groupById(String id) {
+    for (final x in groups) {
+      if (x.id == id) return x;
+    }
+    return null;
+  }
+
+  String nameOf(String id) => id == me ? 'You' : (personById(id)?.name ?? 'Someone');
+
+  Future<void> savePerson(Person x) async {
+    await store.savePerson(x);
+    people = await store.people();
+    notifyListeners();
+  }
+
+  Future<void> saveGroup(Group g) async {
+    await store.saveGroup(g);
+    groups = await store.groups();
+    notifyListeners();
+  }
+
+  Deal? dealByGid(String gid) {
+    for (final d in deals) {
+      if (d.gid == gid) return d;
+    }
+    return null;
+  }
+
+  Entry? entryForDeal(String gid) {
+    for (final e in entries) {
+      if (e.link == 'd:$gid') return e;
+    }
+    return null;
+  }
+
+  /// Your balance with a person across everything (positive = they owe you).
+  int balanceOf(String personId) => balanceWith(personId, deals);
+
+  /// Everyone you have an open balance with, biggest first.
+  List<MapEntry<String, int>> get balances {
+    final out = <MapEntry<String, int>>[];
+    for (final x in activePeople) {
+      final b = balanceOf(x.id);
+      if (b != 0) out.add(MapEntry(x.id, b));
+    }
+    out.sort((a, b) => b.value.abs().compareTo(a.value.abs()));
+    return out;
+  }
+
+  int get youGet => balances.where((e) => e.value > 0).fold(0, (a, e) => a + e.value);
+  int get youOwe => balances.where((e) => e.value < 0).fold(0, (a, e) => a - e.value);
+
+  /// Deals that matter between you and one person (both involved).
+  List<Deal> dealsWith(String personId) => deals.where((d) => d.involvesMe && d.involves(personId)).toList();
+
+  List<Deal> dealsInGroup(String groupId) => deals.where((d) => d.groupId == groupId).toList();
+
+  /// Records a deal and, when you have a share of a split, your share as a Spent entry linked to it.
+  Future<Deal> addDeal(Deal d) async {
+    final saved = await store.addDeal(d);
+    deals = await store.currentDeals();
+    await _syncDealEntry(saved);
+    notifyListeners();
+    return saved;
+  }
+
+  Future<Deal> reviseDeal(Deal d) async {
+    final saved = await store.reviseDeal(d);
+    deals = await store.currentDeals();
+    await _syncDealEntry(saved);
+    notifyListeners();
+    return saved;
+  }
+
+  Future<Deal> setDealVoid(Deal d, bool voided) => reviseDeal(d.copyWith(voided: voided));
+
+  Future<List<Deal>> dealHistory(String gid) => store.dealHistory(gid);
+
+  /// Keeps "your share" in the ledger in step with the deal (spending counts only your part).
+  Future<void> _syncDealEntry(Deal d) async {
+    final mine = d.kind == DealKind.split ? d.shareOf(me) : 0;
+    final existing = entryForDeal(d.gid);
+    if (existing == null) {
+      if (mine <= 0 || d.voided) return;
+      await add(
+        Entry(
+          gid: newGid(),
+          kind: EntryKind.spent,
+          paise: mine,
+          title: d.title,
+          category: d.category,
+          method: d.payer == me ? usualMethod : 'Paid by ${nameOf(d.payer)}',
+          at: d.at,
+          note: d.note,
+          createdAt: now(),
+          link: 'd:${d.gid}',
+        ),
+      );
+      return;
+    }
+    final next = existing.copyWith(
+      paise: mine > 0 ? mine : existing.paise,
+      title: d.title,
+      category: d.category,
+      at: d.at,
+      note: d.note,
+      voided: d.voided || mine <= 0,
+    );
+    if (Entry.diff(existing, next, rupees).isNotEmpty) await revise(next);
+  }
+
+  /// Builds a split deal from the split editor's setup. Returns null if the numbers don't add up.
+  Deal? buildSplit({
+    required String title,
+    required int total,
+    required SplitConfig config,
+    required DateTime at,
+    String category = 'Other',
+    String note = '',
+    String? gid,
+  }) {
+    final shares = computeShares(total, config);
+    if (shares == null) return null;
+    return Deal(
+      gid: gid ?? newGid(),
+      title: title,
+      total: total,
+      payer: config.payer,
+      shares: shares,
+      mode: config.mode,
+      groupId: config.groupId,
+      at: at,
+      note: note,
+      category: category,
+      createdAt: now(),
+    );
   }
 
   // ---------------- shortcuts ----------------

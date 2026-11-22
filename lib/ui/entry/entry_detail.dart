@@ -11,6 +11,7 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
+import '../people/deal_detail.dart';
 import 'entry_sheet.dart';
 
 Future<void> showEntryDetail(BuildContext context, Entry entry) {
@@ -85,73 +86,97 @@ class EntryDetail extends StatelessWidget {
               ).copyWith(decoration: e.voided ? TextDecoration.lineThrough : null),
             ),
           ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _Action(
-                  icon: Icons.edit_rounded,
-                  label: 'Edit',
-                  onTap: e.voided
-                      ? null
-                      : () async {
-                          final before = e;
-                          final saved = await showEntrySheet(context, editing: e);
-                          if (saved != null && context.mounted) {
-                            toast(
-                              context,
-                              'Changes saved · old version kept in history',
-                              action: 'Undo',
-                              onAction: () {
-                                state.revise(before.copyWith());
-                              },
-                            );
-                          }
-                        },
+          if (e.link != null && e.link!.startsWith('d:') && state.dealByGid(e.link!.substring(2)) != null) ...[
+            const SizedBox(height: 16),
+            Pressable(
+              onTap: () => showDealDetail(context, state.dealByGid(e.link!.substring(2))!),
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: p.sky.withValues(alpha: .10), borderRadius: BorderRadius.circular(16)),
+                child: Row(
+                  children: [
+                    Icon(Icons.call_split_rounded, color: p.sky),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'Your share of a ${rupees(state.dealByGid(e.link!.substring(2))!.total)} split · edit or void it there',
+                        style: ts(13, 650, p.text),
+                      ),
+                    ),
+                    Icon(Icons.chevron_right_rounded, color: p.textDim),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Action(
-                  icon: e.important ? Icons.star_rounded : Icons.star_outline_rounded,
-                  label: e.important ? 'Starred' : 'Star',
-                  color: p.amber,
-                  active: e.important,
-                  onTap: e.voided ? null : () => state.revise(e.copyWith(important: !e.important)),
+            ),
+          ] else ...[
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _Action(
+                    icon: Icons.edit_rounded,
+                    label: 'Edit',
+                    onTap: e.voided
+                        ? null
+                        : () async {
+                            final before = e;
+                            final saved = await showEntrySheet(context, editing: e);
+                            if (saved != null && context.mounted) {
+                              toast(
+                                context,
+                                'Changes saved · old version kept in history',
+                                action: 'Undo',
+                                onAction: () {
+                                  state.revise(before.copyWith());
+                                },
+                              );
+                            }
+                          },
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: _Action(
-                  icon: e.voided ? Icons.restore_rounded : Icons.block_rounded,
-                  label: e.voided ? 'Restore' : 'Void',
-                  color: e.voided ? p.mint : p.coral,
-                  onTap: () async {
-                    if (!e.voided) {
-                      final ok = await showDialog<bool>(
-                        context: context,
-                        builder: (c) => AlertDialog(
-                          title: const Text('Void this entry?'),
-                          content: const Text(
-                            'It stops counting in your totals but stays in the ledger, crossed out. You can restore it any time.',
-                          ),
-                          actions: [
-                            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep')),
-                            TextButton(
-                              onPressed: () => Navigator.pop(c, true),
-                              child: Text('Void', style: TextStyle(color: p.coral)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Action(
+                    icon: e.important ? Icons.star_rounded : Icons.star_outline_rounded,
+                    label: e.important ? 'Starred' : 'Star',
+                    color: p.amber,
+                    active: e.important,
+                    onTap: e.voided ? null : () => state.revise(e.copyWith(important: !e.important)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Action(
+                    icon: e.voided ? Icons.restore_rounded : Icons.block_rounded,
+                    label: e.voided ? 'Restore' : 'Void',
+                    color: e.voided ? p.mint : p.coral,
+                    onTap: () async {
+                      if (!e.voided) {
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: const Text('Void this entry?'),
+                            content: const Text(
+                              'It stops counting in your totals but stays in the ledger, crossed out. You can restore it any time.',
                             ),
-                          ],
-                        ),
-                      );
-                      if (ok != true) return;
-                    }
-                    await state.setVoid(e, !e.voided);
-                  },
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Keep')),
+                              TextButton(
+                                onPressed: () => Navigator.pop(c, true),
+                                child: Text('Void', style: TextStyle(color: p.coral)),
+                              ),
+                            ],
+                          ),
+                        );
+                        if (ok != true) return;
+                      }
+                      await state.setVoid(e, !e.voided);
+                    },
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
           if (e.kind == EntryKind.spent && !e.voided && e.link == null)
             Padding(
               padding: const EdgeInsets.only(top: 10),

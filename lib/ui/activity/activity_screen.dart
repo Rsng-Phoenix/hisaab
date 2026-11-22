@@ -4,15 +4,17 @@ import 'package:intl/intl.dart';
 
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/people_models.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../entry/entry_detail.dart';
+import '../people/deal_detail.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
 
-enum _Filter { all, spent, received, moved, starred }
+enum _Filter { all, spent, received, moved, people, starred }
 
 /// The ledger: one period at a time, grouped by day, with search and filters.
 class ActivityScreen extends StatefulWidget {
@@ -43,6 +45,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       _Filter.spent => e.kind == EntryKind.spent,
       _Filter.received => e.kind == EntryKind.received,
       _Filter.moved => e.kind == EntryKind.moved,
+      _Filter.people => e.link != null && e.link!.startsWith('d:'),
       _Filter.starred => e.important,
     };
     if (!ok) return false;
@@ -53,6 +56,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
         e.note.toLowerCase().contains(q) ||
         e.method.toLowerCase().contains(q) ||
         rupees(e.paise).contains(q);
+  }
+
+  /// Money with people that has no ledger entry of its own (loans, settle-ups, bills paid fully for others).
+  bool _matchDeal(Deal d) {
+    if (d.voided && !_showVoid) return false;
+    if (!(_filter == _Filter.all || _filter == _Filter.people)) return false;
+    final q = _search.text.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return d.title.toLowerCase().contains(q) || rupees(d.total).contains(q);
   }
 
   void _shift(int by) {
@@ -72,9 +84,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final list = (searchingAll ? state.entries : state.entriesIn(period)).where(_match).toList();
     final totals = state.totals(period);
 
-    final groups = <DateTime, List<Entry>>{};
-    for (final e in list) {
-      groups.putIfAbsent(DateTime(e.at.year, e.at.month, e.at.day), () => []).add(e);
+    final dealRows = state.deals
+        .where((d) => d.involvesMe && state.entryForDeal(d.gid) == null)
+        .where((d) => searchingAll || period.contains(d.at))
+        .where(_matchDeal);
+    final rows = <Object>[...list, ...dealRows]..sort((a, b) => _at(b).compareTo(_at(a)));
+    final groups = <DateTime, List<Object>>{};
+    for (final e in rows) {
+      final t = _at(e);
+      groups.putIfAbsent(DateTime(t.year, t.month, t.day), () => []).add(e);
     }
     final days = groups.keys.toList();
 
@@ -173,6 +191,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                       _Filter.spent => 'Spent',
                       _Filter.received => 'Received',
                       _Filter.moved => 'Moved',
+                      _Filter.people => 'People',
                       _Filter.starred => 'Starred',
                     },
                     icon: f == _Filter.starred ? Icons.star_rounded : null,
@@ -217,7 +236,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                       itemBuilder: (_, i) {
                         final day = days[i];
                         final items = groups[day]!;
-                        final out = items.fold<int>(0, (a, e) => a + (e.voided ? 0 : -e.signed));
+                        final out = items.whereType<Entry>().fold<int>(0, (a, e) => a + (e.voided ? 0 : -e.signed));
                         return FadeSlideIn(
                           index: i,
                           child: Column(
@@ -236,13 +255,16 @@ class _ActivityScreenState extends State<ActivityScreen> {
                                 ),
                               ),
                               for (final e in items)
-                                EntryTile(
-                                  key: ValueKey(e.gid),
-                                  entry: e,
-                                  showDate: searchingAll,
-                                  highlight: e.gid == state.lastSavedGid,
-                                  onTap: () => showEntryDetail(context, e),
-                                ),
+                                if (e is Entry)
+                                  EntryTile(
+                                    key: ValueKey(e.gid),
+                                    entry: e,
+                                    showDate: searchingAll,
+                                    highlight: e.gid == state.lastSavedGid,
+                                    onTap: () => showEntryDetail(context, e),
+                                  )
+                                else if (e is Deal)
+                                  DealTile(key: ValueKey('d${e.gid}'), deal: e),
                             ],
                           ),
                         );
@@ -255,6 +277,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
     );
   }
 }
+
+DateTime _at(Object o) => o is Entry ? o.at : (o as Deal).at;
 
 String _dayLabel(DateTime d, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
