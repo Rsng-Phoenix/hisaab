@@ -31,7 +31,7 @@ class _BudgetTabState extends State<BudgetTab> {
     final pic = s.picture(period);
     final room = (pic.moneyIn - pic.committed).clamp(0, 1 << 40);
     final save = (_dragSave?.round() ?? s.plan.saveTarget).clamp(0, room);
-    final free = pic.moneyIn - pic.committed - (pic.saved > save ? pic.saved : save) - pic.withPeople;
+    final free = pic.moneyIn - pic.committed - (pic.saved > save ? pic.saved : save) - pic.withPeople - pic.deposits;
     // Same numbers as Home: what is left after spending so far, and that spread over the days left.
     final left = free - pic.spent;
     final perDay = pic.daysLeft <= 0 ? 0 : (left < 0 ? 0 : left ~/ pic.daysLeft);
@@ -67,6 +67,8 @@ class _BudgetTabState extends State<BudgetTab> {
                     label: pic.withPeople > 0 ? 'With people (comes back)' : 'Others paid for you',
                     value: -pic.withPeople,
                   ),
+                if (pic.deposits > 0)
+                  _Step(icon: Icons.key_rounded, color: p.violet, label: 'Deposit (comes back)', value: -pic.deposits),
                 _Step(icon: Icons.shopping_bag_rounded, color: p.coral, label: 'Spent so far', value: -pic.spent),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -74,7 +76,7 @@ class _BudgetTabState extends State<BudgetTab> {
                 ),
                 Row(
                   children: [
-                    Expanded(child: Text(left < 0 ? 'Over plan by' : 'Left to spend', style: ts(15, 750, p.text))),
+                    Expanded(child: Text(left < 0 ? 'Over by' : 'Left to spend', style: ts(15, 750, p.text))),
                     CountUpMoney(left.abs(), ms: 400, style: ts(20, 800, left < 0 ? p.coral : p.text, tabular: true)),
                   ],
                 ),

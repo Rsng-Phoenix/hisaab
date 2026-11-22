@@ -225,6 +225,7 @@ class _HeroCard extends StatelessWidget {
         RingSegment(pic.spent.toDouble(), p.coral),
         RingSegment(pic.committed.toDouble(), p.amber),
         RingSegment(pic.savingsBucket.toDouble(), p.sky),
+        RingSegment((pic.withPeople > 0 ? pic.withPeople : 0).toDouble() + pic.deposits, p.violet),
         RingSegment(pic.left > 0 ? pic.left.toDouble() : 0, p.mint),
       ],
       child: Column(
@@ -242,7 +243,7 @@ class _HeroCard extends StatelessWidget {
     final numbers = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(over ? 'Over plan by' : 'Left to spend', style: ts(13, 650, over ? p.coral : p.textDim)),
+        Text(over ? 'Over by' : 'Left to spend', style: ts(13, 650, over ? p.coral : p.textDim)),
         const SizedBox(height: 2),
         FittedBox(
           fit: BoxFit.scaleDown,
@@ -250,9 +251,18 @@ class _HeroCard extends StatelessWidget {
           child: CountUpMoney(pic.left.abs(), style: ts(30, 800, over ? p.coral : p.text, tabular: true, spacing: -.5)),
         ),
         const SizedBox(height: 10),
+        // The whole sum, so "left" (or "over") can be checked at a glance: in, minus each way it went out.
+        _Legend(color: p.mint, label: 'Money in', value: pic.moneyIn),
         _Legend(color: p.coral, label: 'Spent', value: pic.spent),
         _Legend(color: p.amber, label: 'Bills & set-asides', value: pic.committed),
-        _Legend(color: p.sky, label: 'Savings', value: pic.savingsBucket),
+        if (pic.savingsBucket > 0) _Legend(color: p.sky, label: 'Savings', value: pic.savingsBucket),
+        if (pic.withPeople != 0)
+          _Legend(
+            color: p.violet,
+            label: pic.withPeople > 0 ? 'For people' : 'Others paid',
+            value: pic.withPeople.abs(),
+          ),
+        if (pic.deposits > 0) _Legend(color: p.violet, label: 'Deposit', value: pic.deposits),
       ],
     );
 

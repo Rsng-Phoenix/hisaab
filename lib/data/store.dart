@@ -48,7 +48,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -235,7 +235,11 @@ class SqlLedgerStore implements LedgerStore {
       await db.execute('DROP TRIGGER IF EXISTS entries_immutable');
       await db.execute(_immutableTrigger);
     }
-    // Future versions: `if (from < 5) { ... }` - additive only.
+    if (from < 5) {
+      // v5: a small photo per person. Additive only.
+      await db.execute('ALTER TABLE people ADD COLUMN photo BLOB');
+    }
+    // Future versions: `if (from < 6) { ... }` - additive only.
   }
 
   /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).

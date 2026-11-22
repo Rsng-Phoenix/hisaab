@@ -169,6 +169,7 @@ class MonthPicture {
     required this.daysTotal,
     required this.rollover,
     this.withPeople = 0,
+    this.deposits = 0,
   });
 
   final int income;
@@ -185,16 +186,22 @@ class MonthPicture {
   /// Net money that went to people this period (lent / paid for others minus what came back).
   final int withPeople;
 
+  /// Deposits paid this period (room, purifier): money out now, back when you leave.
+  final int deposits;
+
   int get moneyIn => income + received;
   int get savingsBucket => saved > saveTarget ? saved : saveTarget;
   int get freeToSpend => moneyIn - committed - savingsBucket;
-  int get left => freeToSpend - spent - withPeople;
+  int get left => freeToSpend - spent - withPeople - deposits;
+
+  /// How far past the plan you are (0 when you're within it).
+  int get overBy => left < 0 ? -left : 0;
 
   /// Safe to spend today, before today's spending.
   int get todayAllowance {
     if (daysLeft <= 0) return 0;
     if (!rollover) return daysTotal == 0 ? 0 : freeToSpend ~/ daysTotal;
-    final before = spent - spentToday + withPeople;
+    final before = spent - spentToday + withPeople + deposits;
     final a = (freeToSpend - before) ~/ daysLeft;
     return a < 0 ? 0 : a;
   }

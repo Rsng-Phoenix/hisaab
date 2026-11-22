@@ -41,10 +41,14 @@ const categories = <Category>[
   Category('Emergency fund', Icons.shield_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.moved}),
   Category('Carried over', Icons.redo_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received, EntryKind.spent}),
   Category('Goal', Icons.flag_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
+  Category(depositCategory, Icons.key_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved, EntryKind.spent}),
   Category('Deposit back', Icons.assignment_return_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received}),
   Category('Family support', Icons.family_restroom_rounded, Color(0xFFF2B880), kinds: {EntryKind.received}),
   Category(openingCategory, Icons.history_edu_rounded, Color(0xFF9099A8), kinds: {}),
 ];
+
+/// Money paid as a deposit (room, purifier). It comes back later, so it is neither spending nor savings.
+const depositCategory = 'Deposit';
 
 /// Balances brought in from before Hisaab (PhonePe, old loans). They never count as this period's money.
 const openingCategory = 'Opening balance';

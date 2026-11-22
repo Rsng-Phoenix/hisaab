@@ -166,14 +166,16 @@ class AppState extends ChangeNotifier {
   MonthPicture picture(Period p) {
     final t = now();
     final today = dayOf(t);
-    // The period you started in: your starting money is a snapshot taken when you started, so anything
-    // that happened before that moment is already inside it. Those items stay in history, not in the maths.
-    final firstPeriod = plan.startBalance > 0 && p.contains(startedOn);
-    final cutoff = firstPeriod ? startedOn : null;
-    bool counts(DateTime at) => p.contains(at) && (cutoff == null || !at.isBefore(cutoff));
-    var received = 0, saved = 0, spent = 0, spentToday = 0;
+    // Every month counts the same way: salary + money in, against everything dated in the month.
+    // (The starting balance from setup is kept as a note; it is not used here. 22 Nov 2026.)
+    bool counts(DateTime at) => p.contains(at);
+    var received = 0, saved = 0, spent = 0, spentToday = 0, deposits = 0;
     for (final e in entries) {
       if (e.voided || !counts(e.at)) continue;
+      if (e.category == depositCategory && e.kind != EntryKind.received) {
+        deposits += e.paise; // comes back later: not spending, not savings
+        continue;
+      }
       switch (e.kind) {
         case EntryKind.received:
           received += e.paise;
@@ -200,7 +202,8 @@ class AppState extends ChangeNotifier {
     }
     return MonthPicture(
       withPeople: withPeople,
-      income: firstPeriod ? plan.startBalance : profile.monthlyPaise,
+      deposits: deposits,
+      income: profile.monthlyPaise,
       received: received,
       committed: committed,
       saveTarget: plan.saveTarget,

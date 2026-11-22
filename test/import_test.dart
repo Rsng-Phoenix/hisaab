@@ -77,7 +77,7 @@ void main() {
     expect(s.deals, hasLength(2));
   });
 
-  test('first period uses the money you really had; opening balances move no cash', () async {
+  test('every month counts salary, even the one you started in; opening balances move no cash', () async {
     final s = AppState(MemoryLedgerStore(), clock: () => now);
     await s.load();
     await s.saveProfile(s.profile.copyWith(onboarded: true, since: DateTime(2026, 11, 22, 10)));
@@ -85,14 +85,13 @@ void main() {
     final p = s.currentPeriod;
     expect(p.start, DateTime(2026, 10, 25));
     final pic = s.picture(p);
-    expect(pic.income, 910964);
+    expect(pic.income, 2507200);
     expect(pic.withPeople, 0);
-    expect(pic.left, 910964);
-    // Next period is a normal salary month.
-    expect(s.picture(p.shift(1, 25)).income, 2507200);
+    expect(pic.left, 2507200 - pic.committed);
+    expect(s.plan.startBalance, 910964); // kept as a note, not used in the maths
   });
 
-  test('history before you started stays out of the starting money; opening lines are not spending', () async {
+  test('history from earlier in the month counts; opening lines are not spending', () async {
     final s = AppState(MemoryLedgerStore(), clock: () => now);
     await s.load();
     await s.saveProfile(s.profile.copyWith(onboarded: true, since: DateTime(2026, 11, 22, 15)));
@@ -126,7 +125,8 @@ void main() {
     expect(s.entries.where((e) => e.title == 'Groceries'), hasLength(1)); // your share, dated 10 Nov
     expect(s.entries.where((e) => e.title == 'Match'), isEmpty);
     final pic = s.picture(s.currentPeriod);
-    expect(pic.spent, 0); // 10 Nov is before you started: already inside the starting money
-    expect(pic.left, 910964);
+    expect(pic.spent, 10000); // your share of the 10 Nov groceries counts in November
+    expect(pic.withPeople, 30000); // you paid the others' part; it comes back
+    expect(pic.left, 2507200 - pic.committed - 10000 - 30000);
   });
 }

@@ -82,7 +82,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final searchingAll = _search.text.trim().isNotEmpty;
     // A search looks through the whole ledger, not just one period.
     final list = (searchingAll ? state.entries : state.entriesIn(period)).where(_match).toList();
-    final totals = state.totals(period);
+    final pic = state.picture(period);
 
     final dealRows = state.deals
         .where((d) => d.involvesMe && state.entryForDeal(d.gid) == null)
@@ -161,9 +161,13 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         key: ValueKey(period.start),
                         children: [
                           Text(period.label, style: ts(15, 750, p.text)),
+                          // Same sum as Home and Plan > Budget: money in, everything out, what's left.
                           Text(
-                            'Spent ${rupees(totals.spent)} · Saved ${rupees(totals.moved)} · In ${rupees(totals.received)}',
-                            style: ts(12, 600, p.textDim),
+                            'In ${rupees(pic.moneyIn)} · Out ${rupees(pic.moneyIn - pic.left)} · '
+                            '${pic.left < 0 ? 'Over by ${rupees(-pic.left)}' : 'Left ${rupees(pic.left)}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: ts(12, 600, pic.left < 0 ? p.coral : p.textDim),
                           ),
                         ],
                       ),

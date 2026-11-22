@@ -1,5 +1,6 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// Id used for "you" in splits and balances.
 const me = 'me';
@@ -14,6 +15,7 @@ class Person {
     this.archived = false,
     required this.createdAt,
     this.kind = 'person',
+    this.photo,
   });
 
   final String id;
@@ -28,9 +30,22 @@ class Person {
   final String kind;
   bool get isCompany => kind == 'company';
 
+  /// Small JPEG (about 320 px, ~20 KB) so you can spot people at a glance. Kept inside the ledger file,
+  /// so backups carry it.
+  final Uint8List? photo;
+
   String get initial => name.trim().isEmpty ? '?' : name.trim().characters1.toUpperCase();
 
-  Person copyWith({String? name, String? phone, String? upi, int? color, bool? archived, String? kind}) => Person(
+  Person copyWith({
+    String? name,
+    String? phone,
+    String? upi,
+    int? color,
+    bool? archived,
+    String? kind,
+    Uint8List? photo,
+    bool clearPhoto = false,
+  }) => Person(
     id: id,
     name: name ?? this.name,
     phone: phone ?? this.phone,
@@ -39,6 +54,7 @@ class Person {
     archived: archived ?? this.archived,
     createdAt: createdAt,
     kind: kind ?? this.kind,
+    photo: clearPhoto ? null : (photo ?? this.photo),
   );
 
   Map<String, Object?> toRow() => {
@@ -50,6 +66,7 @@ class Person {
     'archived': archived ? 1 : 0,
     'created_at': createdAt.millisecondsSinceEpoch,
     'kind': kind,
+    'photo': photo,
   };
 
   static Person fromRow(Map<String, Object?> r) => Person(
@@ -61,6 +78,7 @@ class Person {
     archived: (r['archived'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
     kind: (r['kind'] as String?) ?? 'person',
+    photo: r['photo'] as Uint8List?,
   );
 }
 

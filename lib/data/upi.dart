@@ -1,15 +1,42 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 
 /// One of your UPI IDs, labelled by the app it lives in (PhonePe, GPay, POP, Amazon Pay...).
+/// Banks a UPI ID can be linked to (short names, as people say them). Pick-list for the UPI editor.
+const upiBanks = [
+  'BOI',
+  'BOB',
+  'SBI',
+  'HDFC',
+  'ICICI',
+  'Axis',
+  'Kotak',
+  'PNB',
+  'Canara',
+  'Union',
+  'IDFC First',
+  'Yes Bank',
+  'IndusInd',
+  'Federal',
+  'Other',
+];
+
 class UpiId {
-  const UpiId({required this.app, required this.vpa, this.name = ''});
+  const UpiId({required this.app, required this.vpa, this.name = '', this.bank = ''});
   final String app;
   final String vpa;
   final String name; // name shown to the payer
+  final String bank; // which bank account the money lands in (BOI, BOB...)
 
-  Map<String, String> toJson() => {'app': app, 'vpa': vpa, 'name': name};
-  static UpiId fromJson(Map<String, dynamic> j) =>
-      UpiId(app: j['app'] as String? ?? 'UPI', vpa: j['vpa'] as String, name: j['name'] as String? ?? '');
+  /// "GPay · BOI". Without a bank, the ID itself tells two GPay IDs apart.
+  String get label => '$app · ${bank.isNotEmpty ? bank : vpa}';
+
+  Map<String, String> toJson() => {'app': app, 'vpa': vpa, 'name': name, 'bank': bank};
+  static UpiId fromJson(Map<String, dynamic> j) => UpiId(
+    app: j['app'] as String? ?? 'UPI',
+    vpa: j['vpa'] as String,
+    name: j['name'] as String? ?? '',
+    bank: j['bank'] as String? ?? '',
+  );
 }
 
 /// Standard UPI payment link; every UPI app understands it (QR codes carry the same text).

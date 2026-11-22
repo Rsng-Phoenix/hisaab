@@ -23,16 +23,26 @@ class PersonAvatar extends StatelessWidget {
     final letter = isMe
         ? (s.profile.name.trim().isEmpty ? 'Y' : String.fromCharCode(s.profile.name.trim().runes.first).toUpperCase())
         : (person?.initial ?? '?');
+    final photo = person?.photo;
     return Container(
       width: size,
       height: size,
       alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: color.withValues(alpha: .18),
         border: ring ? Border.all(color: p.surface, width: 2.5) : Border.all(color: color.withValues(alpha: .45)),
       ),
-      child: person != null && person.isCompany
+      child: photo != null
+          ? Image.memory(
+              photo,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              gaplessPlayback: true, // photos are stored at ~320 px, so decoding is already cheap
+            )
+          : person != null && person.isCompany
           ? Icon(Icons.work_rounded, size: size * .5, color: color)
           : Text(letter, style: ts(size * .42, 800, color)),
     );

@@ -125,7 +125,7 @@ class _QrScreenState extends State<QrScreen> {
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (_, i) => PillChip(
                 dense: true,
-                label: ids[i].app,
+                label: ids[i].label,
                 icon: Icons.account_balance_wallet_rounded,
                 selected: i == _pick,
                 onTap: () => setState(() => _pick = i),
@@ -172,7 +172,10 @@ class _QrScreenState extends State<QrScreen> {
                   if (_note.text.trim().isNotEmpty)
                     Text(_note.text.trim(), style: ts(13, 600, const Color(0xFF5B6473))),
                   const SizedBox(height: 6),
-                  Text('Scan with any UPI app · ${id.app}', style: ts(11.5, 600, const Color(0xFF9AA2AF))),
+                  Text(
+                    id.bank.isEmpty ? 'Scan with any UPI app · ${id.app}' : 'Scan with any UPI app · to ${id.bank}',
+                    style: ts(11.5, 600, const Color(0xFF9AA2AF)),
+                  ),
                 ],
               ),
             ),

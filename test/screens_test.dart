@@ -148,8 +148,8 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime
   );
   await s.saveProfile(s.profile.copyWith(monthlyPaise: 8530000));
   await s.saveUpiIds(const [
-    UpiId(app: 'PhonePe', vpa: 'demo@ybl', name: 'Demo'),
-    UpiId(app: 'GPay', vpa: 'demo@okaxis'),
+    UpiId(app: 'PhonePe', vpa: 'demo@ybl', name: 'Demo', bank: 'BOI'),
+    UpiId(app: 'GPay', vpa: 'demo@okaxis', bank: 'BOB'),
   ]);
   // Shared bill + deposit + prepaid plan for the Plan screens.
   await s.savePlanItem(
@@ -325,6 +325,46 @@ void main() {
     await t.tap(find.text('Voided'));
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/05_activity.png'));
+  });
+
+  testWidgets('activity: rows that scroll in show at once (no late fade)', (t) async {
+    phone(t);
+    final s = await _seeded();
+    for (var d = 1; d <= 20; d++) {
+      for (var k = 0; k < 3; k++) {
+        await s.add(
+          Entry(
+            gid: newGid(),
+            kind: EntryKind.spent,
+            paise: 10000 + k,
+            title: 'Row $d.$k',
+            category: 'Food',
+            method: 'UPI',
+            at: DateTime(2026, 11, d, 9 + k),
+            createdAt: now,
+          ),
+        );
+      }
+    }
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    await t.tap(find.text('Activity').last);
+    await _settle(t);
+    final list = find.byWidgetPredicate((w) => w is ListView && w.scrollDirection == Axis.vertical);
+    await t.fling(list.first, const Offset(0, -2500), 6000);
+    await t.pump(const Duration(milliseconds: 16)); // one frame later
+    // Rows are on screen, and none of them is still see-through waiting to fade in.
+    expect(find.descendant(of: list.first, matching: find.textContaining('Row ')), findsWidgets);
+    final fading = [
+      ...t
+          .widgetList<FadeTransition>(find.descendant(of: list.first, matching: find.byType(FadeTransition)))
+          .where((f) => f.opacity.value < 1),
+      ...t
+          .widgetList<Opacity>(find.descendant(of: list.first, matching: find.byType(Opacity)))
+          .where((o) => o.opacity < 1),
+    ];
+    expect(fading, isEmpty);
+    await _settle(t);
   });
 
   testWidgets('add sheet', (t) async {

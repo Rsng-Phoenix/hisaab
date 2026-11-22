@@ -104,7 +104,7 @@ class _PlanEditorState extends State<PlanEditor> {
       cycleMonths: _goal || _deposit ? 0 : _cycle,
       nextDue: DateTime(_due.year, _due.month, _due.day),
       spread: _goal ? true : (_deposit ? false : _spread),
-      category: _goal ? 'Goal' : (_deposit ? 'Deposit' : _category),
+      category: _goal ? 'Goal' : (_deposit ? depositCategory : _category),
       archived: base?.archived ?? false,
       createdAt: base?.createdAt ?? DateTime.now(),
       note: _note.text.trim(),

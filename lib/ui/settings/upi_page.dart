@@ -50,7 +50,14 @@ class UpiPage extends StatelessWidget {
                             children: [
                               Row(
                                 children: [
-                                  Text(ids[i].app, style: ts(15, 750, p.text)),
+                                  Flexible(
+                                    child: Text(
+                                      ids[i].bank.isEmpty ? ids[i].app : '${ids[i].app} · ${ids[i].bank}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: ts(15, 750, p.text),
+                                    ),
+                                  ),
                                   if (i == 0) ...[
                                     const SizedBox(width: 8),
                                     Container(
@@ -112,6 +119,7 @@ class _UpiEditorState extends State<_UpiEditor> {
   static const _apps = ['PhonePe', 'GPay', 'POP', 'Amazon Pay', 'Paytm', 'BHIM', 'Bank app', 'Other'];
   late final UpiId? _base = widget.index == null ? null : AppScope.read(context).upiIds[widget.index!];
   late String _app = _base?.app ?? 'PhonePe';
+  late String _bank = _base?.bank ?? '';
   late final TextEditingController _vpa = TextEditingController(text: _base?.vpa ?? '');
   late final TextEditingController _name = TextEditingController(text: _base?.name ?? '');
   bool _default = false;
@@ -147,7 +155,7 @@ class _UpiEditorState extends State<_UpiEditor> {
         onTap: !ok
             ? null
             : () async {
-                final id = UpiId(app: _app, vpa: _vpa.text.trim(), name: _name.text.trim());
+                final id = UpiId(app: _app, vpa: _vpa.text.trim(), name: _name.text.trim(), bank: _bank);
                 final list = [...s.upiIds];
                 if (widget.index == null) {
                   list.add(id);
@@ -171,6 +179,21 @@ class _UpiEditorState extends State<_UpiEditor> {
           children: [
             for (final a in _apps)
               PillChip(dense: true, label: a, selected: a == _app, onTap: () => setState(() => _app = a)),
+          ],
+        ),
+        const FieldLabel('Money lands in (bank)'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final b in upiBanks)
+              PillChip(
+                dense: true,
+                label: b,
+                icon: b == _bank ? Icons.account_balance_rounded : null,
+                selected: b == _bank,
+                onTap: () => setState(() => _bank = b == _bank ? '' : b),
+              ),
           ],
         ),
         const FieldLabel('UPI ID'),

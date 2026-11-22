@@ -79,7 +79,11 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (context.motion(1) == Duration.zero) {
+    // Animate only the first screenful. Rows that appear because you scrolled show at once,
+    // otherwise a fast fling shows blank rows that fade in late.
+    final pos = Scrollable.maybeOf(context)?.position;
+    final scrolled = pos != null && pos.hasPixels && pos.pixels > 0;
+    if (context.motion(1) == Duration.zero || scrolled) {
       _c.value = 1;
       return;
     }
@@ -98,12 +102,12 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
   @override
   Widget build(BuildContext context) {
     final a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
-    return AnimatedBuilder(
-      animation: a,
-      child: widget.child,
-      builder: (_, child) => Opacity(
-        opacity: a.value,
-        child: Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
+    return FadeTransition(
+      opacity: a,
+      child: AnimatedBuilder(
+        animation: a,
+        child: widget.child,
+        builder: (_, child) => Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
       ),
     );
   }

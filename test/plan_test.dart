@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hisaab/data/categories.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_icons.dart';
@@ -158,6 +159,33 @@ void main() {
       await s.saveProfile(s.profile.copyWith(since: DateTime(2026, 11, 20)));
       await s.add(spend(1000, at: DateTime(2026, 10, 5)));
       expect(s.periodToClose, isNull);
+    });
+
+    test('a deposit is its own line, not savings; going past the money shows "over by"', () async {
+      await s.saveMoneyPlan(s.plan.copyWith(saveTarget: 0));
+      await s.add(
+        Entry(
+          gid: newGid(),
+          kind: EntryKind.moved,
+          paise: 3500000,
+          title: 'Room deposit',
+          category: depositCategory,
+          method: 'UPI',
+          at: now,
+          createdAt: now,
+        ),
+      );
+      await s.add(spend(40000));
+      final pic = s.picture(s.currentPeriod);
+      expect(pic.deposits, 3500000);
+      expect(pic.saved, 0);
+      expect(pic.savingsBucket, 0);
+      expect(pic.left, 8500000 - pic.committed - 3500000 - 4000000);
+      expect(pic.overBy, 0);
+      await s.add(spend(20000));
+      final after = s.picture(s.currentPeriod);
+      expect(after.left, lessThan(0));
+      expect(after.overBy, -after.left);
     });
 
     test('close card shows only in the first days of the month, and hides after "Not now"', () async {

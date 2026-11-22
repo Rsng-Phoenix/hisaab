@@ -1,6 +1,7 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../data/people_models.dart';
 import '../../data/plan_icons.dart';
@@ -11,6 +12,10 @@ import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 import 'avatar.dart';
+
+/// Person photos are kept small: enough to recognise a face in a round avatar, ~20 KB each.
+const _photoPx = 320.0;
+const _photoQuality = 80;
 
 const _personColors = [0xFF5AB4FF, 0xFFA594FF, 0xFFFF6FB5, 0xFFFF9F43, 0xFF7BD389, 0xFF4DD4E8, 0xFFFFC857, 0xFFFF6B6B];
 
@@ -31,6 +36,63 @@ class _PersonEditorState extends State<_PersonEditor> {
   late final TextEditingController _phone = TextEditingController(text: widget.person?.phone ?? '');
   late final TextEditingController _upi = TextEditingController(text: widget.person?.upi ?? '');
   late int _color = widget.person?.color ?? _personColors[DateTime.now().millisecondsSinceEpoch % _personColors.length];
+  late Uint8List? _photo = widget.person?.photo;
+
+  Future<void> _pickPhoto(ImageSource from) async {
+    try {
+      final x = await ImagePicker().pickImage(
+        source: from,
+        maxWidth: _photoPx,
+        maxHeight: _photoPx,
+        imageQuality: _photoQuality,
+        requestFullMetadata: false,
+      );
+      if (x == null) return;
+      final bytes = await x.readAsBytes();
+      if (mounted) setState(() => _photo = bytes);
+    } catch (_) {
+      if (mounted) toast(context, 'Could not open photos');
+    }
+  }
+
+  Future<void> _photoMenu() async {
+    final p = context.pal;
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(Icons.photo_library_outlined, color: p.text),
+              title: Text('Choose from photos', style: ts(15, 650, p.text)),
+              onTap: () => Navigator.pop(c, 'gallery'),
+            ),
+            ListTile(
+              leading: Icon(Icons.photo_camera_outlined, color: p.text),
+              title: Text('Take a photo', style: ts(15, 650, p.text)),
+              onTap: () => Navigator.pop(c, 'camera'),
+            ),
+            if (_photo != null)
+              ListTile(
+                leading: Icon(Icons.delete_outline_rounded, color: p.coral),
+                title: Text('Remove photo', style: ts(15, 650, p.coral)),
+                onTap: () => Navigator.pop(c, 'remove'),
+              ),
+          ],
+        ),
+      ),
+    );
+    switch (pick) {
+      case 'gallery':
+        await _pickPhoto(ImageSource.gallery);
+      case 'camera':
+        await _pickPhoto(ImageSource.camera);
+      case 'remove':
+        setState(() => _photo = null);
+    }
+  }
 
   @override
   void dispose() {
@@ -63,6 +125,8 @@ class _PersonEditorState extends State<_PersonEditor> {
                   color: _color,
                   archived: base?.archived ?? false,
                   createdAt: base?.createdAt ?? DateTime.now(),
+                  kind: base?.kind ?? 'person', // keep companies as companies
+                  photo: _photo,
                 );
                 await AppScope.read(context).savePerson(x);
                 if (context.mounted) Navigator.pop(context, x);
@@ -71,13 +135,39 @@ class _PersonEditorState extends State<_PersonEditor> {
       children: [
         Row(
           children: [
-            AnimatedContainer(
-              duration: context.motion(220),
-              width: 60,
-              height: 60,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(shape: BoxShape.circle, color: Color(_color).withValues(alpha: .18)),
-              child: Text(letter, style: ts(26, 800, Color(_color))),
+            // Tap the circle to add a photo.
+            Pressable(
+              onTap: _photoMenu,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: context.motion(220),
+                    width: 60,
+                    height: 60,
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(shape: BoxShape.circle, color: Color(_color).withValues(alpha: .18)),
+                    child: _photo != null
+                        ? Image.memory(_photo!, width: 60, height: 60, fit: BoxFit.cover, gaplessPlayback: true)
+                        : Text(letter, style: ts(26, 800, Color(_color))),
+                  ),
+                  Positioned(
+                    right: -2,
+                    bottom: -2,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: p.mint,
+                        border: Border.all(color: p.surface, width: 2),
+                      ),
+                      child: Icon(Icons.photo_camera_rounded, size: 13, color: p.onMint),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(width: 14),
             Expanded(

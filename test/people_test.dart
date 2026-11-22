@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/people_models.dart';
@@ -217,5 +219,22 @@ void main() {
       expect(s.balanceOf('ravi'), 45000);
       expect(s.picture(s.currentPeriod).spent, 45000);
     });
+  });
+
+  test('a person keeps their photo and kind through the database row; photo can be removed', () {
+    final photo = Uint8List.fromList(List.generate(64, (i) => i));
+    final p = Person(
+      id: 'o',
+      name: 'Office',
+      color: 1,
+      createdAt: DateTime(2026, 11, 22),
+      kind: 'company',
+      photo: photo,
+    );
+    final back = Person.fromRow(p.toRow());
+    expect(back.photo, photo);
+    expect(back.isCompany, isTrue);
+    expect(back.copyWith(name: 'Work').photo, photo);
+    expect(back.copyWith(clearPhoto: true).photo, isNull);
   });
 }
