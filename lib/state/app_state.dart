@@ -152,11 +152,14 @@ class AppState extends ChangeNotifier {
     final daysTotal = p.end.difference(p.start).inDays;
     var withPeople = 0;
     for (final d in deals) {
-      if (p.contains(d.at)) withPeople += d.myDelta;
+      // Old balances brought in at the start never moved money this period.
+      if (p.contains(d.at) && d.category != openingCategory) withPeople += d.myDelta;
     }
+    // The period you started in: what you really had, not a full salary.
+    final firstPeriod = plan.startBalance > 0 && p.contains(startedOn);
     return MonthPicture(
       withPeople: withPeople,
-      income: profile.monthlyPaise,
+      income: firstPeriod ? plan.startBalance : profile.monthlyPaise,
       received: received,
       committed: committed,
       saveTarget: plan.saveTarget,

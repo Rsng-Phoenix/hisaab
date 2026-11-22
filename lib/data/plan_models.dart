@@ -142,6 +142,7 @@ class MoneyPlan {
     this.budgets = const {},
     this.shortcuts = const [],
     this.rollover = true,
+    this.startBalance = 0,
   });
 
   final List<SalaryLine> salary;
@@ -152,6 +153,9 @@ class MoneyPlan {
   /// Unspent daily money carries into the next days (true) or resets each day (false).
   final bool rollover;
 
+  /// Money you actually had when you started mid-period (used instead of salary for that first period).
+  final int startBalance;
+
   int get salaryNet => salary.fold(0, (a, l) => a + (l.deduction ? -l.paise : l.paise));
   int get salaryGross => salary.where((l) => !l.deduction).fold(0, (a, l) => a + l.paise);
 
@@ -161,12 +165,14 @@ class MoneyPlan {
     Map<String, int>? budgets,
     List<Shortcut>? shortcuts,
     bool? rollover,
+    int? startBalance,
   }) => MoneyPlan(
     salary: salary ?? this.salary,
     saveTarget: saveTarget ?? this.saveTarget,
     budgets: budgets ?? this.budgets,
     shortcuts: shortcuts ?? this.shortcuts,
     rollover: rollover ?? this.rollover,
+    startBalance: startBalance ?? this.startBalance,
   );
 
   Map<String, String> toKv() => {
@@ -175,6 +181,7 @@ class MoneyPlan {
     'plan.budgets': jsonEncode(budgets),
     'plan.shortcuts': jsonEncode(shortcuts.map((e) => e.toJson()).toList()),
     'plan.rollover': rollover ? '1' : '0',
+    'plan.startBalance': '$startBalance',
   };
 
   static MoneyPlan fromKv(Map<String, String> kv) {
@@ -196,6 +203,7 @@ class MoneyPlan {
       budgets: budgets,
       shortcuts: list('plan.shortcuts').map((e) => Shortcut.fromJson(e as Map<String, dynamic>)).toList(),
       rollover: kv['plan.rollover'] != '0',
+      startBalance: int.tryParse(kv['plan.startBalance'] ?? '') ?? 0,
     );
   }
 }

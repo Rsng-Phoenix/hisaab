@@ -19,6 +19,7 @@ import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/fields.dart';
 import 'close_period_sheet.dart';
+import 'import_banner.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onSeeAll, this.onPeople});
@@ -93,6 +94,7 @@ class HomeScreen extends StatelessWidget {
                     ],
                   ),
                 ),
+                const ImportBanner(),
                 if (toClose != null) ...[
                   const SizedBox(height: 14),
                   FadeSlideIn(

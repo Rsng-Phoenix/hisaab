@@ -40,7 +40,11 @@ const categories = <Category>[
   Category('Emergency fund', Icons.shield_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.moved}),
   Category('Carried over', Icons.redo_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received, EntryKind.spent}),
   Category('Goal', Icons.flag_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
+  Category(openingCategory, Icons.history_edu_rounded, Color(0xFF9099A8), kinds: {}),
 ];
+
+/// Balances brought in from before Hisaab (PhonePe, old loans). They never count as this period's money.
+const openingCategory = 'Opening balance';
 
 Category categoryNamed(String name) =>
     categories.firstWhere((c) => c.name == name, orElse: () => categories.firstWhere((c) => c.name == 'Other'));

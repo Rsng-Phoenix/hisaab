@@ -193,7 +193,7 @@ class _GroupEditorState extends State<_GroupEditor> {
           onChanged: (_) => setState(() {}),
           textCapitalization: TextCapitalization.words,
           style: ts(17, 700, p.text),
-          decoration: const InputDecoration(hintText: 'e.g. Flat 4B, Goa trip'),
+          decoration: const InputDecoration(hintText: 'e.g. Flat 3B, Goa trip'),
         ),
         const FieldLabel('Icon & colour'),
         Wrap(
