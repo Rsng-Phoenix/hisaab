@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'state/app_state.dart';
 import 'theme/theme.dart';
+import 'ui/lock_gate.dart';
 import 'ui/onboarding/onboarding_screen.dart';
 import 'ui/shell.dart';
 
@@ -22,6 +23,8 @@ class HisaabApp extends StatelessWidget {
           theme: buildTheme(Brightness.light),
           darkTheme: buildTheme(Brightness.dark),
           themeMode: state.themeMode,
+          // App lock covers every screen (sheets and pages included).
+          builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()),
           home: AnimatedSwitcher(
             duration: const Duration(milliseconds: 500),
             switchInCurve: Curves.easeOutCubic,

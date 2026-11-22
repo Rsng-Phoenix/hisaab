@@ -6,6 +6,7 @@ import '../../data/money.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../settings/data_page.dart' show restoreFromFile;
 import '../settings/settings_screen.dart' show DaySelector;
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
@@ -160,7 +161,13 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 onTap: canGo ? _next : null,
               ),
             ),
-            if (_page == 0) const Padding(padding: EdgeInsets.only(bottom: 16), child: BlackWolfSignature()),
+            if (_page == 0) ...[
+              TextButton(
+                onPressed: () => restoreFromFile(context),
+                child: Text('Have a backup? Restore it', style: ts(14, 700, p.mint)),
+              ),
+              const Padding(padding: EdgeInsets.only(bottom: 16), child: BlackWolfSignature()),
+            ],
           ],
         ),
       ),

@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'data/store.dart';
+import 'services/backup.dart';
+import 'services/native.dart';
 import 'services/reminders.dart';
 import 'state/app_state.dart';
 
@@ -20,7 +22,10 @@ Future<void> main() async {
   runApp(HisaabApp(state: state));
   // Ask for notification permission after the first frame, not before the UI shows.
   WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (state.hideInRecents) await NativeBridge.secure(true);
     await reminders.init();
     await reminders.replaceAll(state.reminderSpecs());
+    // Once a day: a full automatic copy in the app's own folder (cheap, then nothing until tomorrow).
+    await Backup.autoDaily(state);
   });
 }

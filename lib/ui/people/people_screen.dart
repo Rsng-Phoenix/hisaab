@@ -10,6 +10,7 @@ import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../plan/upcoming_tab.dart' show AddButton;
+import '../qr/qr_screen.dart';
 import '../widgets/common.dart';
 import 'avatar.dart';
 import 'deal_sheet.dart';
@@ -41,6 +42,11 @@ class _PeopleScreenState extends State<PeopleScreen> {
             child: Row(
               children: [
                 Expanded(child: Text('People', style: ts(26, 800, p.text))),
+                IconButton(
+                  tooltip: 'My UPI QR',
+                  onPressed: () => showUpiQr(context),
+                  icon: Icon(Icons.qr_code_2_rounded, color: p.text),
+                ),
                 Pressable(
                   onTap: () => showDealSheet(context, mode: DealMode.expense),
                   child: Container(

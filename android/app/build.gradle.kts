@@ -36,7 +36,7 @@ android {
         applicationId = "com.blackwolf.hisaab"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = 26
+        minSdk = 28 // Android 9+: avoids the fingerprint prompt's Android 8 theme crash
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

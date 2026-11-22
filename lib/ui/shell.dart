@@ -10,7 +10,12 @@ import '../data/money.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
 import '../theme/theme.dart';
+import 'package:quick_actions/quick_actions.dart';
+
+import '../services/native.dart';
 import 'activity/activity_screen.dart';
+import 'people/deal_sheet.dart';
+import 'qr/qr_screen.dart';
 import 'entry/entry_sheet.dart';
 import 'home/home_screen.dart';
 import 'people/people_screen.dart';
@@ -29,6 +34,41 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
   late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 280))
     ..value = 1;
+
+  final _quick = const QuickActions();
+
+  @override
+  void initState() {
+    super.initState();
+    // Long-press the app icon: zero-battery shortcuts (Android shows them from the launcher).
+    _quick.initialize(_launch).catchError((_) {});
+    _quick
+        .setShortcutItems(const [
+          ShortcutItem(type: 'add', localizedTitle: 'Add spend', icon: 'ic_launcher_monochrome'),
+          ShortcutItem(type: 'split', localizedTitle: 'Split a bill', icon: 'ic_launcher_monochrome'),
+          ShortcutItem(type: 'qr', localizedTitle: 'My UPI QR', icon: 'ic_launcher_monochrome'),
+        ])
+        .catchError((_) {}); // not every launcher supports shortcuts
+    // The Quick Settings tile ("+ Hisaab") opens the app with an action.
+    NativeBridge.onLaunchAction(_launch);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final a = await NativeBridge.takeLaunchAction();
+      if (a != null) _launch(a);
+    });
+  }
+
+  void _launch(String action) {
+    if (!mounted) return;
+    Navigator.of(context).popUntil((r) => r.isFirst);
+    switch (action) {
+      case 'add':
+        _add();
+      case 'split':
+        showDealSheet(context, mode: DealMode.expense);
+      case 'qr':
+        showUpiQr(context);
+    }
+  }
 
   @override
   void dispose() {
@@ -80,7 +120,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         ),
         child: IndexedStack(index: _tab, children: pages),
       ),
-      bottomNavigationBar: _GlassNav(tab: _tab, onTab: _go, onAdd: _add),
+      bottomNavigationBar: _GlassNav(tab: _tab, onTab: _go, onAdd: _add, onAddLong: () => showUpiQr(context)),
     );
   }
 }
@@ -88,10 +128,11 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 /// Frosted-glass bottom bar. A glass pill slides between tabs like liquid: the leading edge
 /// races ahead and the trailing edge catches up. The picked icon does a small hop.
 class _GlassNav extends StatefulWidget {
-  const _GlassNav({required this.tab, required this.onTab, required this.onAdd});
+  const _GlassNav({required this.tab, required this.onTab, required this.onAdd, required this.onAddLong});
   final int tab;
   final ValueChanged<int> onTab;
   final VoidCallback onAdd;
+  final VoidCallback onAddLong;
 
   @override
   State<_GlassNav> createState() => _GlassNavState();
@@ -207,7 +248,9 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
                               onTap: () => widget.onTab(1),
                             ),
                             Expanded(
-                              child: Center(child: _AddButton(onTap: widget.onAdd)),
+                              child: Center(
+                                child: _AddButton(onTap: widget.onAdd, onLongPress: widget.onAddLong),
+                              ),
                             ),
                             _NavItem(
                               icon: Icons.people_alt_rounded,
@@ -268,8 +311,9 @@ class _GlassPill extends StatelessWidget {
 }
 
 class _AddButton extends StatelessWidget {
-  const _AddButton({required this.onTap});
+  const _AddButton({required this.onTap, required this.onLongPress});
   final VoidCallback onTap;
+  final VoidCallback onLongPress; // hold + for your UPI QR
 
   @override
   Widget build(BuildContext context) {
@@ -278,6 +322,7 @@ class _AddButton extends StatelessWidget {
       haptic: false,
       scale: .9,
       onTap: onTap,
+      onLongPress: onLongPress,
       child: Container(
         width: 56,
         height: 50,

@@ -29,6 +29,9 @@ abstract class LedgerStore {
   Future<List<Deal>> dealHistory(String gid);
   Future<Deal> addDeal(Deal d);
   Future<Deal> reviseDeal(Deal d);
+
+  /// Writes a complete, consistent copy of the database to [path] (backups). False if not supported.
+  Future<bool> snapshotTo(String path);
 }
 
 String newGid() {
@@ -314,6 +317,51 @@ class SqlLedgerStore implements LedgerStore {
   }
 
   @override
+  Future<bool> snapshotTo(String path) async {
+    final f = File(path);
+    if (await f.exists()) await f.delete();
+    // VACUUM INTO makes a clean, consistent copy while the app keeps running.
+    await _db.execute("VACUUM INTO '${path.replaceAll("'", "''")}'");
+    return File(path).exists();
+  }
+
+  static Future<String> databaseFile() async => p.join(await getDatabasesPath(), fileName);
+
+  /// Checks that [path] is a Hisaab database this app can open (used before restoring). Null = fine.
+  static Future<String?> validate(String path) async {
+    try {
+      final db = await openReadOnlyDatabase(path);
+      try {
+        final v = await db.getVersion();
+        if (v < 1) return 'This file is not a Hisaab backup.';
+        if (v > schemaVersion) return 'This backup is from a newer Hisaab. Update the app first.';
+        await db.rawQuery('SELECT COUNT(*) FROM entries');
+        return null;
+      } finally {
+        await db.close();
+      }
+    } catch (_) {
+      return 'This file is not a Hisaab backup.';
+    }
+  }
+
+  /// Replaces the live database with a backup. The current one is copied to databases/safety first.
+  /// The app must restart afterwards.
+  Future<void> restoreFrom(String backupPath) async {
+    final live = await databaseFile();
+    final safety = Directory(p.join(p.dirname(live), 'safety'));
+    await safety.create(recursive: true);
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+    await snapshotTo(p.join(safety.path, 'before-restore-$stamp.db'));
+    await _db.close();
+    for (final ext in ['-wal', '-shm', '-journal']) {
+      final f = File('$live$ext');
+      if (await f.exists()) await f.delete();
+    }
+    await File(backupPath).copy(live);
+  }
+
+  @override
   Future<List<Person>> people() async =>
       (await _db.query('people', orderBy: 'name COLLATE NOCASE')).map(Person.fromRow).toList();
 
@@ -451,6 +499,9 @@ class MemoryLedgerStore implements LedgerStore {
 
   @override
   Future<Deal> addDeal(Deal d) async => _insertDeal(d, 1);
+
+  @override
+  Future<bool> snapshotTo(String path) async => false;
 
   @override
   Future<Deal> reviseDeal(Deal d) async {

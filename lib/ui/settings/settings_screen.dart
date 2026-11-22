@@ -7,9 +7,12 @@ import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/brand.dart';
+import 'data_page.dart';
+import 'security_page.dart';
+import 'upi_page.dart';
 import '../widgets/common.dart';
 
-const appVersion = '1.5.1';
+const appVersion = '1.6.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -28,8 +31,22 @@ class SettingsScreen extends StatelessWidget {
         '${rupees(prof.monthlyPaise)} a month · salary on day ${prof.salaryDay}',
         const _ProfilePage(),
       ),
+      _Group(
+        Icons.qr_code_2_rounded,
+        p.mint,
+        'Payments & UPI',
+        state.upiIds.isEmpty ? 'Add your UPI IDs for one-tap QR' : '${state.upiIds.length} UPI IDs · QR',
+        const UpiPage(),
+      ),
+      _Group(
+        Icons.lock_rounded,
+        p.amber,
+        'Security',
+        state.lockOn ? 'App lock on' : 'App lock, hide in recents',
+        const SecurityPage(),
+      ),
+      _Group(Icons.cloud_rounded, p.sky, 'Data & backup', 'Backup, restore, export, start fresh', const DataPage()),
       _Group(Icons.palette_rounded, p.violet, 'Appearance', _themeLabel(prof.themeMode), const _AppearancePage()),
-      _Group(Icons.shield_rounded, p.sky, 'Data & safety', 'How your ledger is protected', const _DataPage()),
       _Group(Icons.info_rounded, p.textDim, 'About', 'Hisaab $appVersion', const _AboutPage()),
     ];
     return Scaffold(
@@ -104,15 +121,6 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ),
             ),
-          const SizedBox(height: 8),
-          FadeSlideIn(
-            index: 6,
-            child: Text(
-              'Payments & UPI, Security and Export arrive with the next update.',
-              textAlign: TextAlign.center,
-              style: ts(12, 500, p.textFaint, height: 1.4),
-            ),
-          ),
           const SizedBox(height: 28),
           const Center(child: BlackWolfSignature()),
         ],
@@ -322,63 +330,6 @@ class _AppearancePage extends StatelessWidget {
         option('system', 'Follow my phone', Icons.brightness_auto_rounded),
         option('dark', 'Dark', Icons.dark_mode_rounded),
         option('light', 'Light', Icons.light_mode_rounded),
-      ],
-    );
-  }
-}
-
-class _DataPage extends StatelessWidget {
-  const _DataPage();
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    Widget point(IconData i, String t, String b) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Panel(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(i, color: p.mint),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(t, style: ts(15, 700, p.text)),
-                  const SizedBox(height: 3),
-                  Text(b, style: ts(13, 500, p.textDim, height: 1.4)),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return _SubPage(
-      title: 'Data & safety',
-      children: [
-        point(
-          Icons.lock_clock_rounded,
-          'Append-only ledger',
-          'Entries are never overwritten or deleted. Edits add a new version; void keeps the entry crossed out.',
-        ),
-        point(
-          Icons.system_update_rounded,
-          'Safe updates',
-          'Every Hisaab update is signed with the same key and only adds to your data. Before any upgrade, a full copy of your ledger is saved on the phone.',
-        ),
-        point(
-          Icons.phone_android_rounded,
-          'Stays on your phone',
-          'No account, no servers. Android\'s own backup can include Hisaab.',
-        ),
-        point(
-          Icons.ios_share_rounded,
-          'Backup, export & restore',
-          'Backup to a folder you choose, CSV / PDF export and one-tap restore arrive in the Data update.',
-        ),
       ],
     );
   }

@@ -1,5 +1,6 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -9,6 +10,7 @@ import '../data/models.dart';
 import '../data/money.dart';
 import '../data/people_models.dart';
 import '../data/plan_models.dart';
+import '../data/upi.dart';
 import '../data/store.dart';
 import '../logic/people_math.dart';
 import '../logic/period.dart';
@@ -69,6 +71,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> load() async {
     final kv = await store.readKv();
+    _settings = Map.of(kv);
     profile = Profile.fromKv(kv);
     plan = MoneyPlan.fromKv(kv);
     entries = await store.currentEntries();
@@ -81,6 +84,41 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     _scheduleReminders();
   }
+
+  // ---------------- small settings (backup times, security, UPI IDs) ----------------
+
+  Map<String, String> _settings = {};
+  String? setting(String key) => _settings[key];
+
+  Future<void> setSetting(String key, String value) async {
+    _settings[key] = value;
+    await store.writeKv({key: value});
+    notifyListeners();
+  }
+
+  bool get lockOn => setting('sec.lock') == '1';
+  int get lockAfterSeconds => int.tryParse(setting('sec.lockAfter') ?? '') ?? 60;
+  bool get hideInRecents => setting('sec.hide') == '1';
+
+  DateTime? _time(String key) {
+    final v = int.tryParse(setting(key) ?? '');
+    return v == null ? null : DateTime.fromMillisecondsSinceEpoch(v);
+  }
+
+  DateTime? get lastAutoBackup => _time('backup.auto');
+  DateTime? get lastSavedBackup => _time('backup.saved');
+
+  List<UpiId> get upiIds {
+    try {
+      return (jsonDecode(setting('upi.ids') ?? '[]') as List<dynamic>)
+          .map((e) => UpiId.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> saveUpiIds(List<UpiId> ids) => setSetting('upi.ids', jsonEncode(ids.map((e) => e.toJson()).toList()));
 
   ThemeMode get themeMode => switch (profile.themeMode) {
     'dark' => ThemeMode.dark,

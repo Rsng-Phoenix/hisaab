@@ -1,7 +1,12 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
 
+import 'package:url_launcher/url_launcher.dart';
+
 import '../../data/money.dart';
+import '../../data/people_models.dart';
+import '../../data/upi.dart';
+import '../qr/qr_screen.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
@@ -149,6 +154,33 @@ class PersonScreen extends StatelessWidget {
               ],
             ),
           ),
+          if (b > 0 || (b < 0 && person.upi.isNotEmpty)) ...[
+            const SizedBox(height: 10),
+            FadeSlideIn(
+              index: 2,
+              child: PrimaryButton(
+                label: b > 0 ? 'Ask ${rupees(b)} · show my QR' : 'Pay ${rupees(-b)} on UPI',
+                icon: b > 0 ? Icons.qr_code_2_rounded : Icons.send_to_mobile_rounded,
+                color: b > 0 ? p.mint : p.coral,
+                onTap: () async {
+                  if (b > 0) {
+                    await showUpiQr(context, paise: b, note: 'Hisaab', forWhom: person.name);
+                    return;
+                  }
+                  // Opens your UPI apps with their ID and the exact amount filled in.
+                  final link = upiLink(vpa: person.upi, name: person.name, paise: -b, note: 'Hisaab');
+                  final opened = await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+                  if (!context.mounted) return;
+                  if (!opened) {
+                    toast(context, 'No UPI app found');
+                    return;
+                  }
+                  // Back from the UPI app: record it.
+                  await showDealSheet(context, mode: DealMode.settle, personId: id, from: me, to: id, amount: -b);
+                },
+              ),
+            ),
+          ],
           const SizedBox(height: 20),
           SectionTitle('Between you · ${deals.length}'),
           if (deals.isEmpty)

@@ -27,5 +27,5 @@ Build: `flutter build apk --release --target-platform android-arm64`.
 1. Foundation - ledger, add/edit/void with history, Home, Activity, onboarding, settings ✔
 2. Plan - upcoming payments (save-up / prepaid covered), budget + safe-to-spend, goals, salary breakdown, reminders, close period ✔
 3. People - lend/borrow, splits (equal/exact/%/shares), groups with simplify, settle up, share ✔
-4. Payments & data - UPI QR hub, export CSV/PDF, backup/restore, app lock
+4. Payments & data - UPI QR hub, CSV import/export (+ sample), PDF statement, backup/restore, app lock, shortcuts + QS tile ✔
 5. Polish + independent review

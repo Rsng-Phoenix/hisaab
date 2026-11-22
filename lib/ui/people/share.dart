@@ -4,10 +4,12 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../data/money.dart';
 import '../../data/people_models.dart';
+import '../../data/upi.dart';
 import '../../logic/people_math.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
@@ -170,6 +172,34 @@ class _PersonShareSheetState extends State<_PersonShareSheet> {
                   rupees(bal.abs()),
                   style: ts(38, 800, bal >= 0 ? const Color(0xFF3BE3A6) : const Color(0xFFFF6B6B), tabular: true),
                 ),
+                if (bal > 0 && s.upiIds.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                        child: QrImageView(
+                          data: upiLink(
+                            vpa: s.upiIds.first.vpa,
+                            name: s.upiIds.first.name.isEmpty ? s.profile.name : s.upiIds.first.name,
+                            paise: bal,
+                            note: 'Hisaab',
+                          ),
+                          size: 92,
+                          padding: EdgeInsets.zero,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Scan to pay ${rupees(bal)} · ${s.upiIds.first.vpa}',
+                          style: ts(12.5, 650, const Color(0xFFEEF1F5), height: 1.4),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 if (reasons.isNotEmpty) ...[
                   const SizedBox(height: 14),
                   for (final d in reasons)
