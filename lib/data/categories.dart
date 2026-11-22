@@ -1,0 +1,67 @@
+// Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import 'package:flutter/material.dart';
+
+import 'models.dart';
+
+class Category {
+  const Category(this.name, this.icon, this.color, {this.kinds = const {EntryKind.spent}});
+  final String name;
+  final IconData icon;
+  final Color color;
+  final Set<EntryKind> kinds;
+}
+
+const categories = <Category>[
+  Category('Food', Icons.restaurant_rounded, Color(0xFFFF8A5B)),
+  Category('Groceries', Icons.local_grocery_store_rounded, Color(0xFF7BD389)),
+  Category('Travel', Icons.directions_car_filled_rounded, Color(0xFF5AB4FF)),
+  Category('Shopping', Icons.shopping_bag_rounded, Color(0xFFFF6FB5)),
+  Category('Bills', Icons.receipt_long_rounded, Color(0xFFFFC857)),
+  Category('Rent', Icons.home_rounded, Color(0xFFA594FF)),
+  Category('Fuel', Icons.local_gas_station_rounded, Color(0xFFFF9F43)),
+  Category('Health', Icons.favorite_rounded, Color(0xFFFF6B6B)),
+  Category('Fun', Icons.sports_esports_rounded, Color(0xFF8C7BFF)),
+  Category('Subscriptions', Icons.autorenew_rounded, Color(0xFF4DD4E8)),
+  Category('Education', Icons.school_rounded, Color(0xFF6EC1FF)),
+  Category('Gifts', Icons.card_giftcard_rounded, Color(0xFFFF7EB3)),
+  Category('Family', Icons.people_alt_rounded, Color(0xFFF2B880)),
+  Category(
+    'Other',
+    Icons.category_rounded,
+    Color(0xFF9099A8),
+    kinds: {EntryKind.spent, EntryKind.received, EntryKind.moved},
+  ),
+  Category('Salary', Icons.work_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received}),
+  Category('Refund', Icons.undo_rounded, Color(0xFF7BD389), kinds: {EntryKind.received}),
+  Category('Cashback', Icons.redeem_rounded, Color(0xFF4DD4E8), kinds: {EntryKind.received}),
+  Category('Interest', Icons.trending_up_rounded, Color(0xFFA594FF), kinds: {EntryKind.received}),
+  Category('Savings', Icons.savings_rounded, Color(0xFF5AB4FF), kinds: {EntryKind.moved}),
+  Category('Investment', Icons.show_chart_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
+  Category('Emergency fund', Icons.shield_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.moved}),
+];
+
+Category categoryNamed(String name) =>
+    categories.firstWhere((c) => c.name == name, orElse: () => categories.firstWhere((c) => c.name == 'Other'));
+
+List<Category> categoriesFor(EntryKind k) => categories.where((c) => c.kinds.contains(k)).toList();
+
+String defaultCategory(EntryKind k) => switch (k) {
+  EntryKind.spent => 'Food',
+  EntryKind.received => 'Salary',
+  EntryKind.moved => 'Savings',
+};
+
+class Method {
+  const Method(this.name, this.icon);
+  final String name;
+  final IconData icon;
+}
+
+const methods = <Method>[
+  Method('UPI', Icons.qr_code_2_rounded),
+  Method('Cash', Icons.payments_rounded),
+  Method('Card', Icons.credit_card_rounded),
+  Method('Bank', Icons.account_balance_rounded),
+];
+
+Method methodNamed(String n) => methods.firstWhere((m) => m.name == n, orElse: () => methods.first);
