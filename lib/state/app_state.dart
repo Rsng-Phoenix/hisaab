@@ -18,6 +18,7 @@ import '../logic/people_math.dart';
 import '../logic/period.dart';
 
 import '../logic/plan_math.dart';
+import '../logic/reminder_prefs.dart';
 import '../services/reminders.dart';
 
 class PeriodTotals {
@@ -819,20 +820,36 @@ class AppState extends ChangeNotifier {
     _remTimer = Timer(const Duration(milliseconds: 600), () => reminders.replaceAll(reminderSpecs()));
   }
 
+  /// Settings > Reminders (defaults match the old fixed reminders).
+  ReminderPrefs get reminderPrefs => ReminderPrefs.decode(setting('reminders'));
+
+  Future<void> saveReminderPrefs(ReminderPrefs r) async {
+    await setSetting('reminders', r.encode());
+    _scheduleReminders();
+  }
+
+  /// Every notification Hisaab should have booked right now. Each one fires once; the list is
+  /// rebuilt (old ones cancelled) whenever data or settings change, so nothing repeats on its own.
   List<ReminderSpec> reminderSpecs() {
+    final r = reminderPrefs;
+    if (!r.on) return const [];
     final out = <ReminderSpec>[];
     for (final e in entries) {
       if (e.voided || e.remindAt == null) continue;
       out.add(ReminderSpec('e:${e.gid}', e.remindAt!, e.title, '${rupees(e.paise)} · ${e.category}'));
     }
     for (final i in activePayments) {
+      final days = i.remindDays ?? r.billDays;
+      if (days == ReminderPrefs.billOff) continue;
       final due = dayOf(i.nextDue);
+      final when = DateFormat('EEE d MMM').format(due);
       if (!i.renews) {
+        final before = i.remindDays ?? r.endDays;
         out.add(
           ReminderSpec(
             'end:${i.id}:${due.millisecondsSinceEpoch}',
-            due.subtract(const Duration(days: 7)).add(const Duration(hours: 10)),
-            '${i.name} ends in 7 days',
+            atMinutes(due.subtract(Duration(days: before)), r.minutes),
+            '${i.name} ends in $before ${before == 1 ? 'day' : 'days'}',
             "It won't renew. Renew it or let it end.",
           ),
         );
@@ -840,20 +857,39 @@ class AppState extends ChangeNotifier {
       }
       out.add(
         ReminderSpec(
-          'p3:${i.id}:${due.millisecondsSinceEpoch}',
-          due.subtract(const Duration(days: 3)).add(const Duration(hours: 10)),
-          '${i.name} due in 3 days',
-          '${rupees(i.paise)} on ${DateFormat('EEE d MMM').format(due)}',
+          'p$days:${i.id}:${due.millisecondsSinceEpoch}',
+          atMinutes(due.subtract(Duration(days: days)), r.minutes),
+          '${i.name} due in $days ${days == 1 ? 'day' : 'days'}',
+          '${rupees(i.paise)} on $when',
         ),
       );
-      out.add(
-        ReminderSpec(
-          'p0:${i.id}:${due.millisecondsSinceEpoch}',
-          due.add(const Duration(hours: 9)),
-          '${i.name} is due today',
-          '${rupees(i.paise)} · open Hisaab to mark it paid',
-        ),
-      );
+      if (r.dueDay) {
+        out.add(
+          ReminderSpec(
+            'p0:${i.id}:${due.millisecondsSinceEpoch}',
+            atMinutes(due, r.minutes),
+            '${i.name} is due today',
+            '${rupees(i.paise)} · open Hisaab to mark it paid',
+          ),
+        );
+      }
+    }
+    if (r.daily) {
+      // The next few evenings, one alarm each; today is skipped once something is logged today.
+      final today = dayOf(now());
+      final loggedToday = entries.any((e) => !e.voided && dayOf(e.createdAt) == today);
+      for (var d = 0; d < ReminderPrefs.dailyAhead; d++) {
+        final day = today.add(Duration(days: d));
+        if (d == 0 && loggedToday) continue;
+        out.add(
+          ReminderSpec(
+            'daily:${day.millisecondsSinceEpoch}',
+            atMinutes(day, r.dailyMinutes),
+            "Log today's spends",
+            'Anything you paid today? It takes a few seconds.',
+          ),
+        );
+      }
     }
     return out;
   }

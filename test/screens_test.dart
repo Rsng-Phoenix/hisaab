@@ -661,6 +661,33 @@ void main() {
     await _settle(t);
   }
 
+  testWidgets('reminders page: settings change what gets booked', (t) async {
+    await openSettings(t, 'Reminders');
+    final s = AppScope.read(t.element(find.text('Before a bill is due')));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/41_reminders.png'));
+    await t.tap(find.text('5 days').first);
+    await _settle(t);
+    expect(s.reminderPrefs.billDays, 5);
+    await t.tap(find.byType(Switch).first);
+    await _settle(t);
+    expect(s.reminderPrefs.on, isFalse);
+    expect(s.reminderSpecs(), isEmpty);
+    expect(find.text('Off: Hisaab sends no notifications'), findsOneWidget);
+  });
+
+  testWidgets('budget: type an exact amount to save', (t) async {
+    await openPlan(t, 'Budget');
+    final s = AppScope.read(t.element(find.text('Save ✎')));
+    await t.ensureVisible(find.text('Save ✎'));
+    await t.tap(find.text('Save ✎'));
+    await _settle(t);
+    await t.enterText(find.byType(TextField).last, '1234');
+    await t.tap(find.text('Save').last);
+    await _settle(t);
+    expect(s.plan.saveTarget, 123400);
+    expect(find.text('₹1,234'), findsWidgets);
+  });
+
   testWidgets('data & backup page', (t) async {
     await openSettings(t, 'Data & backup');
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/31_data.png'));

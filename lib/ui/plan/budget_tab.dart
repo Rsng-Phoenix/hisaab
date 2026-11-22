@@ -25,6 +25,20 @@ class BudgetTab extends StatefulWidget {
 class _BudgetTabState extends State<BudgetTab> {
   double? _dragSave; // paise while the slider is being dragged
 
+  /// Type the exact amount to save this month (up to what is left after bills).
+  Future<void> _typeSave(int room, int current) async {
+    final s = AppScope.read(context);
+    // The dialog owns its text box, so it is cleaned up only after it has fully closed.
+    final typed = await showDialog<int>(
+      context: context,
+      builder: (_) => _SaveAmountDialog(room: room, current: current),
+    );
+    if (typed == null) return;
+    final v = typed.clamp(0, room);
+    await s.saveMoneyPlan(s.plan.copyWith(saveTarget: v));
+    if (mounted && typed > room) toast(context, 'Capped at ${rupees(room)}, what is left after bills');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
@@ -101,8 +115,12 @@ class _BudgetTabState extends State<BudgetTab> {
                       child: _Pill(label: 'Spend', value: room - save, color: p.coral),
                     ),
                     const SizedBox(width: 10),
+                    // Tap to type an exact amount; the slider moves in ₹500 steps.
                     Expanded(
-                      child: _Pill(label: 'Save', value: save, color: p.sky),
+                      child: Pressable(
+                        onTap: room == 0 ? null : () => _typeSave(room, save),
+                        child: _Pill(label: 'Save ✎', value: save, color: p.sky),
+                      ),
                     ),
                   ],
                 ),
@@ -194,7 +212,7 @@ class _Pill extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(rupees(value ~/ 100 * 100), style: ts(18, 800, p.text, tabular: true)),
+            child: Text(rupees(value), style: ts(18, 800, p.text, tabular: true)),
           ),
         ],
       ),
@@ -355,4 +373,41 @@ class _BudgetEditorState extends State<_BudgetEditor> {
     }
     return ceilRupee(total ~/ 3);
   }
+}
+
+class _SaveAmountDialog extends StatefulWidget {
+  const _SaveAmountDialog({required this.room, required this.current});
+  final int room;
+  final int current;
+
+  @override
+  State<_SaveAmountDialog> createState() => _SaveAmountDialogState();
+}
+
+class _SaveAmountDialogState extends State<_SaveAmountDialog> {
+  late final _c = TextEditingController(text: widget.current > 0 ? paiseToTyped(widget.current) : '');
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Save this month'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        MoneyField(controller: _c, hint: 'Up to ${rupees(widget.room)}'),
+        const SizedBox(height: 8),
+        Text('Up to ${rupees(widget.room)} (what is left after bills).', style: ts(12.5, 600, context.pal.textDim)),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      TextButton(onPressed: () => Navigator.pop(context, parsePaise(_c.text)), child: const Text('Save')),
+    ],
+  );
 }

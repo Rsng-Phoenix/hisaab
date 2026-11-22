@@ -8,11 +8,13 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/brand.dart';
 import 'data_page.dart';
+import 'reminders_page.dart';
 import 'security_page.dart';
 import 'upi_page.dart';
 import '../widgets/common.dart';
 
-const appVersion = '1.6.0';
+/// Shown in Settings and About. Kept equal to pubspec.yaml by a test (test/version_test.dart).
+const appVersion = '1.12.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -37,6 +39,13 @@ class SettingsScreen extends StatelessWidget {
         'Payments & UPI',
         state.upiIds.isEmpty ? 'Add your UPI IDs for one-tap QR' : '${state.upiIds.length} UPI IDs · QR',
         const UpiPage(),
+      ),
+      _Group(
+        Icons.notifications_rounded,
+        p.violet,
+        'Reminders',
+        state.reminderPrefs.on ? 'Bills ${state.reminderPrefs.billDays} days before · on' : 'Off',
+        const RemindersPage(),
       ),
       _Group(
         Icons.lock_rounded,
@@ -354,7 +363,8 @@ class _AboutPage extends StatelessWidget {
         const SizedBox(height: 40),
         const Center(child: BlackWolfSignature()),
         const SizedBox(height: 10),
-        Center(child: Text('© 2026 BlackWolf. BlackWolf™', style: ts(11, 500, p.textFaint))),
+        // The signature above already says BlackWolf (™ is on its long-press); this line is just the year.
+        Center(child: Text('© 2026 · All rights reserved', style: ts(11, 500, p.textFaint))),
       ],
     );
   }

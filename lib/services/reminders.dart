@@ -17,6 +17,9 @@ class ReminderSpec {
 abstract class Reminders {
   Future<void> init();
   Future<void> replaceAll(List<ReminderSpec> specs);
+
+  /// Shows one notification right away (Settings > Reminders > Send a test).
+  Future<bool> test();
 }
 
 /// Used in tests and anywhere notifications aren't available.
@@ -26,6 +29,8 @@ class NoReminders implements Reminders {
   Future<void> init() async {}
   @override
   Future<void> replaceAll(List<ReminderSpec> specs) async => last = specs;
+  @override
+  Future<bool> test() async => false;
 }
 
 class PhoneReminders implements Reminders {
@@ -91,5 +96,21 @@ class PhoneReminders implements Reminders {
         );
       }
     } catch (_) {}
+  }
+
+  @override
+  Future<bool> test() async {
+    if (!_ready) return false;
+    try {
+      await _plugin.show(
+        id: 1,
+        title: 'Hisaab reminders work',
+        body: 'Bills and your own reminders will show up like this.',
+        notificationDetails: _details,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 }

@@ -7,6 +7,7 @@ import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/period.dart';
 import 'package:hisaab/logic/plan_math.dart';
+import 'package:hisaab/logic/reminder_prefs.dart';
 import 'package:hisaab/state/app_state.dart';
 
 void main() {
@@ -100,7 +101,7 @@ void main() {
     var today = now; // some tests move the clock
     setUp(() async {
       today = now;
-      s = AppState(MemoryLedgerStore(), clock: () => today);
+      s = AppState(MemoryLedgerStore(clock: () => today), clock: () => today);
       await s.load();
       await s.saveProfile(s.profile.copyWith(monthlyPaise: 8500000, salaryDay: 1, onboarded: true));
       await s.saveMoneyPlan(s.plan.copyWith(saveTarget: 1000000));
@@ -227,10 +228,49 @@ void main() {
       expect(s.entries.where((e) => e.category == 'Carried over'), hasLength(1));
     });
 
-    test('reminders: 3 days before and on the due day', () async {
+    test('reminders: defaults are 3 days before and on the due day, at 10 AM', () async {
       await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)));
       final specs = s.reminderSpecs();
-      expect(specs.map((x) => x.at), containsAll([DateTime(2027, 1, 9, 10), DateTime(2027, 1, 12, 9)]));
+      expect(specs.map((x) => x.at), [DateTime(2027, 1, 9, 10), DateTime(2027, 1, 12, 10)]);
+    });
+
+    test('reminders follow Settings > Reminders', () async {
+      await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)));
+      await s.saveReminderPrefs(s.reminderPrefs.copyWith(billDays: 5, dueDay: false, minutes: 8 * 60 + 30));
+      expect(s.reminderSpecs().map((x) => x.at), [DateTime(2027, 1, 7, 8, 30)]);
+      expect(s.reminderSpecs().single.title, 'WiFi due in 5 days');
+      // Off means nothing at all, not even reminders set on an entry.
+      await s.add(spend(100).copyWith(remindAt: DateTime(2026, 12, 1, 9)));
+      await s.saveReminderPrefs(s.reminderPrefs.copyWith(on: false));
+      expect(s.reminderSpecs(), isEmpty);
+      // Saved settings survive a restart.
+      final again = AppState(s.store, clock: () => today);
+      await again.load();
+      expect(again.reminderPrefs.on, isFalse);
+      expect(again.reminderPrefs.billDays, 5);
+    });
+
+    test('a bill can have its own reminder, or none', () async {
+      await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)).copyWith(remindDays: 1));
+      await s.savePlanItem(item('Rent', 18000, 1, DateTime(2026, 12, 10)).copyWith(remindDays: ReminderPrefs.billOff));
+      final specs = s.reminderSpecs();
+      expect(specs.map((x) => x.at), [DateTime(2027, 1, 11, 10), DateTime(2027, 1, 12, 10)]);
+      expect(specs.any((x) => x.title.startsWith('Rent')), isFalse);
+      expect(s.planById('WiFi')!.remindDays, 1);
+      expect(s.planById('WiFi')!.copyWith(clearRemind: true).remindDays, isNull);
+    });
+
+    test('daily nudge: one alarm per evening for a week, today skipped once something is logged', () async {
+      await s.saveReminderPrefs(s.reminderPrefs.copyWith(daily: true, dailyMinutes: 21 * 60));
+      var daily = s.reminderSpecs().where((x) => x.key.startsWith('daily:')).toList();
+      expect(daily, hasLength(ReminderPrefs.dailyAhead));
+      expect(daily.first.at, DateTime(today.year, today.month, today.day, 21));
+      // Every key is different: each is its own one-shot alarm, nothing repeats.
+      expect(s.reminderSpecs().map((x) => x.key).toSet(), hasLength(s.reminderSpecs().length));
+      await s.add(spend(100));
+      daily = s.reminderSpecs().where((x) => x.key.startsWith('daily:')).toList();
+      expect(daily, hasLength(ReminderPrefs.dailyAhead - 1));
+      expect(daily.first.at, DateTime(today.year, today.month, today.day + 1, 21));
     });
 
     test('budget status', () async {

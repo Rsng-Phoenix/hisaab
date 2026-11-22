@@ -10,6 +10,7 @@ import '../../data/plan_icons.dart';
 import '../../data/plan_models.dart';
 import '../../data/store.dart';
 import '../../logic/plan_math.dart';
+import '../../logic/reminder_prefs.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
@@ -46,6 +47,7 @@ class _PlanEditorState extends State<PlanEditor> {
   late final TextEditingController _note;
   bool _iconPicked = false; // once you choose an icon, the name stops changing it
   bool _customCycle = false;
+  int? _remind; // null = follow Settings > Reminders
 
   bool get _goal => widget.type == PlanType.goal;
   bool get _deposit => widget.type == PlanType.deposit;
@@ -71,6 +73,7 @@ class _PlanEditorState extends State<PlanEditor> {
     _renews = i?.renews ?? true;
     _keep = TextEditingController(text: i == null || i.keep == 0 ? '' : paiseToTyped(i.keep));
     _note = TextEditingController(text: i?.note ?? '');
+    _remind = i?.remindDays;
     if (_deposit) {
       _icon = i?.icon ?? 'home';
       _cycle = 0;
@@ -110,6 +113,7 @@ class _PlanEditorState extends State<PlanEditor> {
       splitGroup: _goal ? null : _group,
       renews: _goal || _deposit ? true : (_cycle == 0 ? true : _renews),
       keep: _deposit ? parsePaise(_keep.text) : 0,
+      remindDays: _goal || _deposit ? null : _remind,
     );
     AppScope.read(context).savePlanItem(item);
     Navigator.pop(context, item);
@@ -372,6 +376,32 @@ class _PlanEditorState extends State<PlanEditor> {
               selected: true,
               onTap: _pickCategory,
             ),
+          ),
+          // This bill's own reminder; "Like settings" follows Settings > Reminders.
+          const FieldLabel('Remind me'),
+          Builder(
+            builder: (context) {
+              final general = AppScope.of(context).reminderPrefs;
+              final options = <(int?, String)>[
+                (null, 'Like settings (${general.on ? '${general.billDays} days' : 'off'})'),
+                for (final d in ReminderPrefs.dayChoices) (d, d == 1 ? '1 day before' : '$d days before'),
+                (ReminderPrefs.billOff, 'Off'),
+              ];
+              return Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final o in options)
+                    PillChip(
+                      dense: true,
+                      label: o.$2,
+                      icon: o.$1 == ReminderPrefs.billOff ? Icons.notifications_off_rounded : null,
+                      selected: _remind == o.$1,
+                      onTap: () => setState(() => _remind = o.$1),
+                    ),
+                ],
+              );
+            },
           ),
         ],
         if (_goal && amount > 0) ...[

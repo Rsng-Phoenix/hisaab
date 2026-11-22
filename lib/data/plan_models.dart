@@ -28,6 +28,7 @@ class PlanItem {
     this.splitGroup,
     this.renews = true,
     this.keep = 0,
+    this.remindDays,
   });
 
   final String id;
@@ -61,6 +62,9 @@ class PlanItem {
 
   /// Deposits: how much of it the other side keeps when you leave (e.g. one month's rent).
   final int keep;
+
+  /// Reminder for this bill: null = follow Settings > Reminders, -1 = none, otherwise days before.
+  final int? remindDays;
 
   /// Deposits: what comes back to you (after [keep], your equal share).
   int get myRefund {
@@ -100,6 +104,8 @@ class PlanItem {
     bool clearSplitGroup = false,
     bool? renews,
     int? keep,
+    int? remindDays,
+    bool clearRemind = false,
   }) => PlanItem(
     id: id,
     type: type ?? this.type,
@@ -118,6 +124,7 @@ class PlanItem {
     splitGroup: clearSplitGroup ? null : (splitGroup ?? this.splitGroup),
     renews: renews ?? this.renews,
     keep: keep ?? this.keep,
+    remindDays: clearRemind ? null : (remindDays ?? this.remindDays),
   );
 
   Map<String, Object?> toRow() => {
@@ -138,6 +145,7 @@ class PlanItem {
     'split_group': splitGroup,
     'renews': renews ? 1 : 0,
     'keep': keep,
+    'remind': remindDays,
   };
 
   static PlanItem fromRow(Map<String, Object?> r) => PlanItem(
@@ -160,6 +168,7 @@ class PlanItem {
     splitGroup: r['split_group'] as String?,
     renews: (r['renews'] as int? ?? 1) == 1,
     keep: r['keep'] as int? ?? 0,
+    remindDays: r['remind'] as int?,
   );
 }
 
