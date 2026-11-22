@@ -833,41 +833,47 @@ class _MethodPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
+    // 4 per row: your UPI apps on top, cash / card / bank below.
     return _SheetFrame(
       title: 'Paid via',
-      child: Row(
-        children: [
-          for (var i = 0; i < methods.length; i++) ...[
-            if (i > 0) const SizedBox(width: 8),
-            Expanded(
-              child: FadeSlideIn(
-                index: i,
-                dy: 8,
-                child: Pressable(
-                  onTap: () => Navigator.pop(context, methods[i].name),
-                  child: Container(
-                    height: 84,
-                    decoration: BoxDecoration(
-                      color: methods[i].name == selected ? p.mint.withValues(alpha: .14) : p.surface2,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(
-                        color: methods[i].name == selected ? p.mint.withValues(alpha: .7) : Colors.transparent,
-                      ),
+      child: GridView.builder(
+        shrinkWrap: true,
+        itemCount: methods.length,
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 4,
+          mainAxisExtent: 84,
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+        ),
+        itemBuilder: (_, i) {
+          final m = methods[i];
+          final on = m.name == selected;
+          return FadeSlideIn(
+            index: i,
+            dy: 8,
+            child: Pressable(
+              onTap: () => Navigator.pop(context, m.name),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: on ? p.mint.withValues(alpha: .14) : p.surface2,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: on ? p.mint.withValues(alpha: .7) : Colors.transparent),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(m.icon, color: on ? p.mint : p.textDim),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: FittedBox(child: Text(m.name, style: ts(13, 700, p.text))),
                     ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(methods[i].icon, color: methods[i].name == selected ? p.mint : p.textDim),
-                        const SizedBox(height: 6),
-                        Text(methods[i].name, style: ts(13, 700, p.text)),
-                      ],
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ),
-          ],
-        ],
+          );
+        },
       ),
     );
   }

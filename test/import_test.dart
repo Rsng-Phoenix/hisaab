@@ -91,4 +91,42 @@ void main() {
     // Next period is a normal salary month.
     expect(s.picture(p.shift(1, 25)).income, 2507200);
   });
+
+  test('history before you started stays out of the starting money; opening lines are not spending', () async {
+    final s = AppState(MemoryLedgerStore(), clock: () => now);
+    await s.load();
+    await s.saveProfile(s.profile.copyWith(onboarded: true, since: DateTime(2026, 11, 22, 15)));
+    await Importer.apply(s, await file(sample()));
+    final data = {
+      'hisaab_import': 1,
+      'void_deals': ['d1'],
+      'deals': [
+        {
+          'gid': 'h1',
+          'title': 'Groceries',
+          'total': 40000,
+          'payer': 'me',
+          'shares': {'me': 10000, 'a': 30000},
+          'group': 'g',
+          'at': '2026-11-10T12:00:00',
+          'category': 'Groceries',
+        },
+        {
+          'gid': 'h2',
+          'title': 'Match',
+          'total': 5000,
+          'payer': 'a',
+          'shares': {'me': 5000},
+          'category': 'Opening balance',
+        },
+      ],
+    };
+    await Importer.apply(s, await file(data));
+    expect(s.dealByGid('d1')!.voided, isTrue);
+    expect(s.entries.where((e) => e.title == 'Groceries'), hasLength(1)); // your share, dated 10 Nov
+    expect(s.entries.where((e) => e.title == 'Match'), isEmpty);
+    final pic = s.picture(s.currentPeriod);
+    expect(pic.spent, 0); // 10 Nov is before you started: already inside the starting money
+    expect(pic.left, 910964);
+  });
 }

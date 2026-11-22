@@ -63,11 +63,17 @@ class Method {
   final IconData icon;
 }
 
+/// How you paid. Your UPI apps by name, plus a plain "UPI" for anything else.
 const methods = <Method>[
+  Method('PhonePe', Icons.account_balance_wallet_rounded),
+  Method('GPay', Icons.qr_code_scanner_rounded),
+  Method('POP', Icons.bolt_rounded),
+  Method('Amazon Pay', Icons.shopping_cart_rounded),
   Method('UPI', Icons.qr_code_2_rounded),
   Method('Cash', Icons.payments_rounded),
   Method('Card', Icons.credit_card_rounded),
   Method('Bank', Icons.account_balance_rounded),
 ];
 
-Method methodNamed(String n) => methods.firstWhere((m) => m.name == n, orElse: () => methods.first);
+Method methodNamed(String n) =>
+    methods.firstWhere((m) => m.name == n, orElse: () => methods.firstWhere((m) => m.name == 'UPI'));

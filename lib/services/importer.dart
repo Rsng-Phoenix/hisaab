@@ -115,10 +115,15 @@ class Importer {
       );
       groups++;
     }
+    // Replace older lines (e.g. opening balances now covered by full history). Voided, never deleted.
+    for (final gid in ((f.data['void_deals'] as List<dynamic>?) ?? const []).cast<String>()) {
+      final d = s.dealByGid(gid);
+      if (d != null && !d.voided) await s.setDealVoid(d, true);
+    }
     for (final d in f.deals) {
       final gid = d['gid'] as String;
       if ((await s.dealHistory(gid)).isNotEmpty) continue;
-      await s.addDeal(
+      final added = await s.addDeal(
         Deal(
           gid: gid,
           kind: d['kind'] == 'settle' ? DealKind.settle : DealKind.split,
@@ -134,6 +139,7 @@ class Importer {
           createdAt: now,
         ),
       );
+      if (d['voided'] == true) await s.setDealVoid(added, true);
       deals++;
     }
     for (final e in f.entries) {

@@ -128,9 +128,14 @@ class AppState extends ChangeNotifier {
   MonthPicture picture(Period p) {
     final t = now();
     final today = dayOf(t);
+    // The period you started in: your starting money is a snapshot taken when you started, so anything
+    // that happened before that moment is already inside it. Those items stay in history, not in the maths.
+    final firstPeriod = plan.startBalance > 0 && p.contains(startedOn);
+    final cutoff = firstPeriod ? startedOn : null;
+    bool counts(DateTime at) => p.contains(at) && (cutoff == null || !at.isBefore(cutoff));
     var received = 0, saved = 0, spent = 0, spentToday = 0;
     for (final e in entries) {
-      if (e.voided || !p.contains(e.at)) continue;
+      if (e.voided || !counts(e.at)) continue;
       switch (e.kind) {
         case EntryKind.received:
           received += e.paise;
@@ -153,10 +158,8 @@ class AppState extends ChangeNotifier {
     var withPeople = 0;
     for (final d in deals) {
       // Old balances brought in at the start never moved money this period.
-      if (p.contains(d.at) && d.category != openingCategory) withPeople += d.myDelta;
+      if (counts(d.at) && d.category != openingCategory) withPeople += d.myDelta;
     }
-    // The period you started in: what you really had, not a full salary.
-    final firstPeriod = plan.startBalance > 0 && p.contains(startedOn);
     return MonthPicture(
       withPeople: withPeople,
       income: firstPeriod ? plan.startBalance : profile.monthlyPaise,
@@ -485,7 +488,8 @@ class AppState extends ChangeNotifier {
 
   /// Keeps "your share" in the ledger in step with the deal (spending counts only your part).
   Future<void> _syncDealEntry(Deal d) async {
-    final mine = d.kind == DealKind.split ? d.shareOf(me) : 0;
+    // Opening balances / PhonePe matching lines are balances only, never your spending.
+    final mine = d.kind == DealKind.split && d.category != openingCategory ? d.shareOf(me) : 0;
     final existing = entryForDeal(d.gid);
     if (existing == null) {
       if (mine <= 0 || d.voided) return;
