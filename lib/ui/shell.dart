@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../data/models.dart';
 import '../data/money.dart';
 import '../state/app_state.dart';
 import '../theme/palette.dart';
@@ -44,12 +45,17 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     final state = AppScope.read(context);
     final saved = await showEntrySheet(context);
     if (saved == null || !mounted) return;
-    toast(
-      context,
-      'Saved ${rupees(saved.paise)} · ${saved.title}',
-      action: 'Undo',
-      onAction: () => state.setVoid(saved, true),
-    );
+    // Gentle budget nudge when this entry pushes a category past 80% / 100% of its limit.
+    var msg = 'Saved ${rupees(saved.paise)} · ${saved.title}';
+    if (saved.kind == EntryKind.spent) {
+      final b = state.budgetFor(saved.category, state.currentPeriod);
+      if (b != null && b.ratio >= .8) {
+        msg = b.ratio >= 1
+            ? '${saved.category} is over its limit by ${rupees(b.spent - b.limit)}'
+            : '${saved.category}: ${(b.ratio * 100).round()}% of ${rupees(b.limit)} used';
+      }
+    }
+    toast(context, msg, action: 'Undo', onAction: () => state.setVoid(saved, true));
   }
 
   @override

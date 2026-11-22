@@ -1,10 +1,17 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../data/categories.dart';
 import '../data/models.dart';
+import '../data/money.dart';
+import '../data/plan_models.dart';
 import '../data/store.dart';
 import '../logic/period.dart';
+import '../logic/plan_math.dart';
+import '../services/reminders.dart';
 
 class PeriodTotals {
   const PeriodTotals({required this.income, required this.received, required this.spent, required this.moved});
@@ -16,15 +23,39 @@ class PeriodTotals {
   int get left => available - spent - moved;
 }
 
+/// The single most relevant upcoming thing for the Home card.
+class NextUp {
+  const NextUp({required this.title, required this.when, required this.paise, this.entry, this.plan});
+  final String title;
+  final DateTime when;
+  final int paise;
+  final Entry? entry;
+  final PlanItem? plan;
+}
+
+class BudgetStatus {
+  const BudgetStatus(this.category, this.spent, this.limit);
+  final String category;
+  final int spent;
+  final int limit;
+  double get ratio => limit <= 0 ? 0 : spent / limit;
+}
+
 class AppState extends ChangeNotifier {
-  AppState(this.store, {DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  AppState(this.store, {DateTime Function()? clock, Reminders? reminders})
+    : _clock = clock ?? DateTime.now,
+      reminders = reminders ?? NoReminders();
 
   final LedgerStore store;
+  final Reminders reminders;
   final DateTime Function() _clock;
   DateTime now() => _clock();
 
   Profile profile = const Profile();
+  MoneyPlan plan = const MoneyPlan();
   List<Entry> entries = const [];
+  List<PlanItem> plans = const [];
+  List<PeriodClose> closes = const [];
   bool ready = false;
 
   /// Bumped whenever an entry is saved, so widgets can play a "just changed" animation.
@@ -32,10 +63,15 @@ class AppState extends ChangeNotifier {
   String? lastSavedGid;
 
   Future<void> load() async {
-    profile = Profile.fromKv(await store.readKv());
+    final kv = await store.readKv();
+    profile = Profile.fromKv(kv);
+    plan = MoneyPlan.fromKv(kv);
     entries = await store.currentEntries();
+    plans = await store.plans();
+    closes = await store.closes();
     ready = true;
     notifyListeners();
+    _scheduleReminders();
   }
 
   ThemeMode get themeMode => switch (profile.themeMode) {
@@ -49,6 +85,14 @@ class AppState extends ChangeNotifier {
     await store.writeKv(p.toKv());
     notifyListeners();
   }
+
+  Future<void> saveMoneyPlan(MoneyPlan p) async {
+    plan = p;
+    await store.writeKv(p.toKv());
+    notifyListeners();
+  }
+
+  // ---------------- periods & totals ----------------
 
   Period get currentPeriod => Period.containing(now(), profile.salaryDay);
 
@@ -70,6 +114,48 @@ class AppState extends ChangeNotifier {
     return PeriodTotals(income: profile.monthlyPaise, received: received, spent: spent, moved: moved);
   }
 
+  bool _isPlanPayment(Entry e) => e.link != null && e.kind == EntryKind.spent && planById(e.link!) != null;
+
+  /// Full plan picture for a period: income, bills & set-asides, savings, free to spend, today.
+  MonthPicture picture(Period p) {
+    final t = now();
+    final today = dayOf(t);
+    var received = 0, saved = 0, spent = 0, spentToday = 0;
+    for (final e in entries) {
+      if (e.voided || !p.contains(e.at)) continue;
+      switch (e.kind) {
+        case EntryKind.received:
+          received += e.paise;
+        case EntryKind.moved:
+          saved += e.paise;
+        case EntryKind.spent:
+          if (_isPlanPayment(e)) continue; // already counted in "bills & set-asides"
+          spent += e.paise;
+          if (dayOf(e.at) == today) spentToday += e.paise;
+      }
+    }
+    var committed = 0;
+    for (final i in plans) {
+      if (i.isGoal) continue;
+      final sl = i.slot(p, t, entries, profile.salaryDay);
+      // Removed / finished items only count where a payment for them was actually logged.
+      if (!i.archived || sl.paidHere > 0) committed += sl.reserve;
+    }
+    final daysTotal = p.end.difference(p.start).inDays;
+    return MonthPicture(
+      income: profile.monthlyPaise,
+      received: received,
+      committed: committed,
+      saveTarget: plan.saveTarget,
+      saved: saved,
+      spent: spent,
+      spentToday: p.contains(t) ? spentToday : 0,
+      daysLeft: p.contains(t) ? p.daysLeft(t) : 0,
+      daysTotal: daysTotal,
+      rollover: plan.rollover,
+    );
+  }
+
   /// Spending per category in a period, biggest first.
   List<MapEntry<String, int>> byCategory(Period p) {
     final m = <String, int>{};
@@ -80,17 +166,161 @@ class AppState extends ChangeNotifier {
     return m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }
 
-  /// Next reminder that hasn't happened yet.
-  Entry? get nextUp {
+  List<BudgetStatus> budgets(Period p) {
+    final spent = {for (final c in byCategory(p)) c.key: c.value};
+    return plan.budgets.entries.map((b) => BudgetStatus(b.key, spent[b.key] ?? 0, b.value)).toList()
+      ..sort((a, b) => b.ratio.compareTo(a.ratio));
+  }
+
+  BudgetStatus? budgetFor(String category, Period p) {
+    final limit = plan.budgets[category];
+    if (limit == null) return null;
+    final spent = entries
+        .where((e) => !e.voided && e.kind == EntryKind.spent && e.category == category && p.contains(e.at))
+        .fold<int>(0, (a, e) => a + e.paise);
+    return BudgetStatus(category, spent, limit);
+  }
+
+  // ---------------- plan items ----------------
+
+  List<PlanItem> get activePayments => plans.where((i) => !i.archived && !i.isGoal).toList();
+  List<PlanItem> get activeGoals => plans.where((i) => !i.archived && i.isGoal).toList();
+
+  PlanItem? planById(String id) {
+    for (final i in plans) {
+      if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  Future<void> savePlanItem(PlanItem item) async {
+    await store.savePlan(item);
+    plans = await store.plans();
+    notifyListeners();
+    _scheduleReminders();
+  }
+
+  Future<void> archivePlanItem(PlanItem item, {bool archived = true}) =>
+      savePlanItem(item.copyWith(archived: archived));
+
+  /// Logs the payment in the ledger (linked to the item) and moves the due date on.
+  Future<Entry> markPaid(PlanItem item, {required int paise, required String method, DateTime? at}) async {
+    final when = at ?? now();
+    final saved = await add(
+      Entry(
+        gid: newGid(),
+        kind: EntryKind.spent,
+        paise: paise,
+        title: item.name,
+        category: item.category,
+        method: method,
+        at: when,
+        createdAt: now(),
+        link: item.id,
+      ),
+    );
+    final next = item.repeats
+        ? item.copyWith(nextDue: addMonths(item.nextDue, item.cycleMonths))
+        : item.copyWith(archived: true);
+    await savePlanItem(next);
+    return saved;
+  }
+
+  /// Payments due within [days], soonest first (overdue included).
+  List<PlanItem> dueSoon({int days = 30}) {
+    final limit = dayOf(now()).add(Duration(days: days));
+    return activePayments.where((i) => !dayOf(i.nextDue).isAfter(limit)).toList()
+      ..sort((a, b) => a.nextDue.compareTo(b.nextDue));
+  }
+
+  NextUp? get nextUp {
     final t = now();
-    Entry? best;
+    NextUp? best;
     for (final e in entries) {
       final r = e.remindAt;
       if (e.voided || r == null || r.isBefore(t)) continue;
-      if (best == null || r.isBefore(best.remindAt!)) best = e;
+      if (best == null || r.isBefore(best.when)) best = NextUp(title: e.title, when: r, paise: e.paise, entry: e);
+    }
+    for (final i in dueSoon(days: 45)) {
+      final when = i.nextDue;
+      if (best == null || when.isBefore(best.when)) best = NextUp(title: i.name, when: when, paise: i.paise, plan: i);
     }
     return best;
   }
+
+  // ---------------- closing periods ----------------
+
+  /// When the user started (set at onboarding; older installs fall back to the first logged entry).
+  DateTime get startedOn {
+    final since = profile.since;
+    if (since != null) return since;
+    if (entries.isEmpty) return now();
+    return entries.map((e) => e.createdAt).reduce((a, b) => a.isBefore(b) ? a : b);
+  }
+
+  bool isClosed(Period p) => closes.any((c) => c.start == p.start);
+
+  /// The previous period, if it ended, had activity and hasn't been closed yet.
+  Period? get periodToClose {
+    final prev = currentPeriod.shift(-1, profile.salaryDay);
+    if (isClosed(prev)) return null;
+    // Never offer to close a period from before the user started using Hisaab.
+    if (prev.start.isBefore(Period.containing(startedOn, profile.salaryDay).start)) return null;
+    if (!entries.any((e) => prev.contains(e.at))) return null;
+    return prev;
+  }
+
+  /// Closes [p]. action: 'carry' (left over goes into the next period), 'save' (moved to savings), 'none'.
+  Future<void> closePeriod(Period p, String action) async {
+    if (isClosed(p)) return;
+    final pic = picture(p);
+    final left = pic.left;
+    final label = DateFormat('MMM').format(p.start);
+    final next = p.shift(1, profile.salaryDay);
+    if (left != 0 && action == 'carry') {
+      await add(
+        Entry(
+          gid: newGid(),
+          kind: left > 0 ? EntryKind.received : EntryKind.spent,
+          paise: left.abs(),
+          title: left > 0 ? 'Carried from $label' : 'Overspent in $label',
+          category: 'Carried over',
+          method: 'Bank',
+          at: next.start,
+          createdAt: now(),
+        ),
+      );
+    } else if (left > 0 && action == 'save') {
+      await add(
+        Entry(
+          gid: newGid(),
+          kind: EntryKind.moved,
+          paise: left,
+          title: 'Left over from $label',
+          category: 'Savings',
+          method: 'Bank',
+          at: p.end.subtract(const Duration(minutes: 1)),
+          createdAt: now(),
+        ),
+      );
+    }
+    await store.addClose(
+      PeriodClose(
+        start: p.start,
+        end: p.end,
+        closedAt: now(),
+        income: pic.moneyIn,
+        spent: pic.spent + pic.committed,
+        saved: pic.savingsBucket,
+        left: left,
+        action: action,
+      ),
+    );
+    closes = await store.closes();
+    notifyListeners();
+  }
+
+  // ---------------- entries ----------------
 
   /// Category the user last picked for a name like this one (learned, case-insensitive).
   String? suggestCategory(String title, EntryKind kind) {
@@ -122,6 +352,7 @@ class AppState extends ChangeNotifier {
     lastSavedGid = saved.gid;
     lastSavedTick++;
     notifyListeners();
+    _scheduleReminders();
     return saved;
   }
 
@@ -131,6 +362,7 @@ class AppState extends ChangeNotifier {
     lastSavedGid = saved.gid;
     lastSavedTick++;
     notifyListeners();
+    _scheduleReminders();
     return saved;
   }
 
@@ -143,6 +375,73 @@ class AppState extends ChangeNotifier {
       if (e.gid == gid) return e;
     }
     return null;
+  }
+
+  // ---------------- shortcuts ----------------
+
+  Future<void> addShortcut(Shortcut s) async {
+    final list = [...plan.shortcuts.where((x) => x.title.toLowerCase() != s.title.toLowerCase()), s];
+    await saveMoneyPlan(plan.copyWith(shortcuts: list.length > 8 ? list.sublist(list.length - 8) : list));
+  }
+
+  Future<void> removeShortcut(Shortcut s) =>
+      saveMoneyPlan(plan.copyWith(shortcuts: plan.shortcuts.where((x) => x.title != s.title).toList()));
+
+  Future<Entry> quickAdd(Shortcut s) => add(
+    Entry(
+      gid: newGid(),
+      kind: EntryKind.spent,
+      paise: s.paise,
+      title: s.title,
+      category: s.category,
+      method: s.method,
+      at: now(),
+      createdAt: now(),
+    ),
+  );
+
+  // ---------------- reminders ----------------
+
+  Timer? _remTimer;
+
+  /// Rebuilds the phone's notification schedule (debounced; cheap).
+  void _scheduleReminders() {
+    _remTimer?.cancel();
+    _remTimer = Timer(const Duration(milliseconds: 600), () => reminders.replaceAll(reminderSpecs()));
+  }
+
+  List<ReminderSpec> reminderSpecs() {
+    final out = <ReminderSpec>[];
+    for (final e in entries) {
+      if (e.voided || e.remindAt == null) continue;
+      out.add(ReminderSpec('e:${e.gid}', e.remindAt!, e.title, '${rupees(e.paise)} · ${e.category}'));
+    }
+    for (final i in activePayments) {
+      final due = dayOf(i.nextDue);
+      out.add(
+        ReminderSpec(
+          'p3:${i.id}:${due.millisecondsSinceEpoch}',
+          due.subtract(const Duration(days: 3)).add(const Duration(hours: 10)),
+          '${i.name} due in 3 days',
+          '${rupees(i.paise)} on ${DateFormat('EEE d MMM').format(due)}',
+        ),
+      );
+      out.add(
+        ReminderSpec(
+          'p0:${i.id}:${due.millisecondsSinceEpoch}',
+          due.add(const Duration(hours: 9)),
+          '${i.name} is due today',
+          '${rupees(i.paise)} · open Hisaab to mark it paid',
+        ),
+      );
+    }
+    return out;
+  }
+
+  @override
+  void dispose() {
+    _remTimer?.cancel();
+    super.dispose();
   }
 }
 

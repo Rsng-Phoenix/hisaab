@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
+import 'plan_models.dart';
 
 /// Storage behind the app. The ledger is append-only: see [Entry].
 abstract class LedgerStore {
@@ -15,6 +16,10 @@ abstract class LedgerStore {
   Future<Entry> revise(Entry e);
   Future<Map<String, String>> readKv();
   Future<void> writeKv(Map<String, String> values);
+  Future<List<PlanItem>> plans();
+  Future<void> savePlan(PlanItem item);
+  Future<List<PeriodClose>> closes();
+  Future<void> addClose(PeriodClose c);
 }
 
 String newGid() {
@@ -31,7 +36,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 1;
+  static const schemaVersion = 2;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -102,8 +107,64 @@ class SqlLedgerStore implements LedgerStore {
           AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at)
         BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''');
     }
-    // Future versions: `if (from < 2) { ALTER TABLE ... ADD COLUMN ... }` - additive only.
+    if (from < 2) {
+      // v2 (Plan update): link entries to plan items, plan items, closed periods. Additive only.
+      await db.execute('ALTER TABLE entries ADD COLUMN link_id TEXT');
+      await db.execute('DROP TRIGGER IF EXISTS entries_immutable');
+      await db.execute(_immutableTrigger);
+      await db.execute('''
+        CREATE TABLE plans(
+          id TEXT PRIMARY KEY,
+          type TEXT NOT NULL,
+          name TEXT NOT NULL,
+          icon TEXT NOT NULL,
+          color INTEGER NOT NULL,
+          paise INTEGER NOT NULL,
+          cycle_months INTEGER NOT NULL,
+          next_due INTEGER NOT NULL,
+          spread INTEGER NOT NULL,
+          category TEXT NOT NULL,
+          archived INTEGER NOT NULL DEFAULT 0,
+          created_at INTEGER NOT NULL,
+          note TEXT NOT NULL DEFAULT ''
+        )''');
+      // Plan items can be edited or archived, never deleted.
+      await db.execute('''
+        CREATE TRIGGER plans_no_delete BEFORE DELETE ON plans
+        BEGIN SELECT RAISE(ABORT, 'Archive plan items instead of deleting'); END''');
+      await db.execute('''
+        CREATE TABLE period_closes(
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          start_at INTEGER NOT NULL,
+          end_at INTEGER NOT NULL,
+          closed_at INTEGER NOT NULL,
+          income INTEGER NOT NULL,
+          spent INTEGER NOT NULL,
+          saved INTEGER NOT NULL,
+          left_over INTEGER NOT NULL,
+          action TEXT NOT NULL
+        )''');
+      await db.execute('''
+        CREATE TRIGGER period_closes_locked BEFORE UPDATE ON period_closes
+        BEGIN SELECT RAISE(ABORT, 'Closed periods are final'); END''');
+      await db.execute('''
+        CREATE TRIGGER period_closes_no_delete BEFORE DELETE ON period_closes
+        BEGIN SELECT RAISE(ABORT, 'Closed periods are final'); END''');
+    }
+    // Future versions: `if (from < 3) { ... }` - additive only.
   }
+
+  /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).
+  static const _immutableTrigger = '''
+        CREATE TRIGGER entries_immutable BEFORE UPDATE ON entries
+        WHEN NOT (OLD.current = 1 AND NEW.current = 0
+          AND NEW.id = OLD.id AND NEW.gid = OLD.gid AND NEW.rev = OLD.rev AND NEW.kind = OLD.kind
+          AND NEW.paise = OLD.paise AND NEW.title = OLD.title AND NEW.category = OLD.category
+          AND NEW.method = OLD.method AND NEW.at = OLD.at AND NEW.note = OLD.note
+          AND NEW.important = OLD.important AND NEW.remind_at IS OLD.remind_at
+          AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at
+          AND NEW.link_id IS OLD.link_id)
+        BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''';
 
   @override
   Future<List<Entry>> currentEntries() async {
@@ -147,6 +208,24 @@ class SqlLedgerStore implements LedgerStore {
     values.forEach((k, v) => b.insert('kv', {'key': k, 'value': v}, conflictAlgorithm: ConflictAlgorithm.replace));
     await b.commit(noResult: true);
   }
+
+  @override
+  Future<List<PlanItem>> plans() async =>
+      (await _db.query('plans', orderBy: 'next_due ASC')).map(PlanItem.fromRow).toList();
+
+  @override
+  Future<void> savePlan(PlanItem item) async {
+    // Update in place; never REPLACE (that is a delete + insert under the hood).
+    final n = await _db.update('plans', item.toRow(), where: 'id = ?', whereArgs: [item.id]);
+    if (n == 0) await _db.insert('plans', item.toRow());
+  }
+
+  @override
+  Future<List<PeriodClose>> closes() async =>
+      (await _db.query('period_closes', orderBy: 'start_at DESC')).map(PeriodClose.fromRow).toList();
+
+  @override
+  Future<void> addClose(PeriodClose c) async => _db.insert('period_closes', c.toRow());
 }
 
 /// In-memory store with the same rules; used by tests and screenshot rendering.
@@ -194,4 +273,19 @@ class MemoryLedgerStore implements LedgerStore {
 
   @override
   Future<void> writeKv(Map<String, String> values) async => _kv.addAll(values);
+
+  final _plans = <String, PlanItem>{};
+  final _closes = <PeriodClose>[];
+
+  @override
+  Future<List<PlanItem>> plans() async => _plans.values.toList()..sort((a, b) => a.nextDue.compareTo(b.nextDue));
+
+  @override
+  Future<void> savePlan(PlanItem item) async => _plans[item.id] = item;
+
+  @override
+  Future<List<PeriodClose>> closes() async => _closes.toList()..sort((a, b) => b.start.compareTo(a.start));
+
+  @override
+  Future<void> addClose(PeriodClose c) async => _closes.add(c);
 }

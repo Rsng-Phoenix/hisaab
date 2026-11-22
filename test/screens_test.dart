@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/app.dart';
 import 'package:hisaab/data/models.dart';
+import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/state/app_state.dart';
 
@@ -27,7 +28,14 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark'}) async {
   final s = AppState(MemoryLedgerStore(), clock: () => now);
   await s.load();
   await s.saveProfile(
-    Profile(name: 'Aarav', monthlyPaise: 8500000, salaryDay: 1, onboarded: onboarded, themeMode: theme),
+    Profile(
+      name: 'Aarav',
+      monthlyPaise: 8500000,
+      salaryDay: 1,
+      onboarded: onboarded,
+      themeMode: theme,
+      since: DateTime(2026, 10, 1),
+    ),
   );
   if (!onboarded) return s;
   Entry e(
@@ -52,8 +60,92 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark'}) async {
     remindAt: remind,
     createdAt: now,
   );
-  await s.add(e(EntryKind.spent, 18000, 'Rent', 'Rent', 'Bank', 21, 10, star: true));
-  await s.add(e(EntryKind.moved, 10000, 'Monthly SIP', 'Investment', 'Bank', 20, 9));
+  PlanItem plan(
+    String id,
+    String name,
+    String icon,
+    int color,
+    int rupees,
+    int cycle,
+    DateTime due, {
+    bool spread = true,
+    String cat = 'Bills',
+    PlanType type = PlanType.payment,
+  }) => PlanItem(
+    id: id,
+    type: type,
+    name: name,
+    icon: icon,
+    color: color,
+    paise: rupees * 100,
+    cycleMonths: cycle,
+    nextDue: due,
+    spread: spread,
+    category: cat,
+    createdAt: DateTime(2026, 9, 1),
+  );
+  final rent = plan('rent', 'Rent', 'home', 0xFFA594FF, 18000, 1, DateTime(2026, 11, 1), spread: false, cat: 'Rent');
+  await s.savePlanItem(rent);
+  await s.markPaid(rent, paise: 1800000, method: 'Bank', at: DateTime(2026, 11, 1, 10, 15));
+  await s.savePlanItem(plan('wifi', 'WiFi (Airtel)', 'wifi', 0xFF5AB4FF, 1770, 3, DateTime(2027, 1, 12)));
+  await s.savePlanItem(plan('bike', 'Bike service', 'bike', 0xFFFF9F43, 2500, 3, DateTime(2026, 12, 5), cat: 'Travel'));
+  await s.savePlanItem(plan('skin', 'Game skin', 'game', 0xFFFF6FB5, 1500, 6, DateTime(2027, 3, 15), cat: 'Fun'));
+  await s.savePlanItem(
+    plan(
+      'ott',
+      'OTT 3-month pack',
+      'tv',
+      0xFF4DD4E8,
+      1947,
+      3,
+      DateTime(2027, 1, 12),
+      spread: false,
+      cat: 'Subscriptions',
+    ),
+  );
+  await s.savePlanItem(
+    plan('power', 'Electricity', 'power', 0xFFFFC857, 1400, 1, DateTime(2026, 11, 26), spread: false),
+  );
+  await s.savePlanItem(
+    plan('phone', 'New phone', 'phone', 0xFF3BE3A6, 60000, 0, DateTime(2027, 6, 1), type: PlanType.goal, cat: 'Goal'),
+  );
+  await s.savePlanItem(
+    plan('goa', 'Goa trip', 'beach', 0xFFFF9F43, 25000, 0, DateTime(2027, 3, 1), type: PlanType.goal, cat: 'Goal'),
+  );
+  await s.add(
+    Entry(
+      gid: newGid(),
+      kind: EntryKind.moved,
+      paise: 1500000,
+      title: 'New phone',
+      category: 'Goal',
+      method: 'Bank',
+      at: DateTime(2026, 11, 3, 9),
+      createdAt: now,
+      link: 'phone',
+    ),
+  );
+  await s.saveMoneyPlan(
+    s.plan.copyWith(
+      saveTarget: 1500000,
+      budgets: {'Food': 600000, 'Travel': 300000, 'Groceries': 500000},
+      shortcuts: const [
+        Shortcut(title: 'Chai', paise: 2000, category: 'Food', method: 'UPI'),
+        Shortcut(title: 'Metro', paise: 4000, category: 'Travel', method: 'UPI'),
+        Shortcut(title: 'Lunch', paise: 15000, category: 'Food', method: 'UPI'),
+      ],
+      salary: const [
+        SalaryLine('Basic', 5000000),
+        SalaryLine('HRA', 2500000),
+        SalaryLine('Special allowance', 2000000),
+        SalaryLine('PF', 600000, deduction: true),
+        SalaryLine('Income tax (TDS)', 350000, deduction: true),
+        SalaryLine('Professional tax', 20000, deduction: true),
+      ],
+    ),
+  );
+  await s.saveProfile(s.profile.copyWith(monthlyPaise: 8530000));
+  await s.add(e(EntryKind.spent, 2600, 'Diwali shopping', 'Shopping', 'Card', 35, 17));
   await s.add(e(EntryKind.spent, 2340, 'Big Bazaar', 'Groceries', 'Card', 6, 18));
   await s.add(e(EntryKind.received, 150, 'Amazon cashback', 'Cashback', 'UPI', 4, 12));
   await s.add(e(EntryKind.spent, 649, 'Netflix', 'Subscriptions', 'Card', 3, 21, remind: DateTime(2026, 11, 28, 10)));
@@ -188,5 +280,76 @@ void main() {
     expect(s.entries.first.title, 'Chai');
     expect(s.entries.first.paise, 9900);
     expect(find.textContaining('Saved ₹99'), findsOneWidget);
+  });
+
+  Future<void> openPlan(WidgetTester t, String tab) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.text('Plan').last);
+    await _settle(t);
+    if (tab != 'Upcoming') {
+      await t.tap(find.text(tab).last);
+      await _settle(t);
+    }
+  }
+
+  testWidgets('plan upcoming', (t) async {
+    await openPlan(t, 'Upcoming');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/10_plan_upcoming.png'));
+  });
+
+  testWidgets('plan budget', (t) async {
+    await openPlan(t, 'Budget');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/11_plan_budget.png'));
+  });
+
+  testWidgets('plan goals', (t) async {
+    await openPlan(t, 'Goals');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/12_plan_goals.png'));
+  });
+
+  testWidgets('plan income', (t) async {
+    await openPlan(t, 'Income');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/13_plan_income.png'));
+  });
+
+  testWidgets('plan item sheet', (t) async {
+    await openPlan(t, 'Upcoming');
+    await t.tap(find.text('WiFi (Airtel)'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/14_plan_item.png'));
+  });
+
+  testWidgets('plan editor', (t) async {
+    await openPlan(t, 'Upcoming');
+    await t.ensureVisible(find.text('Add upcoming payment'));
+    await _settle(t);
+    await t.tap(find.text('Add upcoming payment'));
+    await _settle(t);
+    await t.enterText(find.byType(TextField).first, 'Bike insurance');
+    await t.enterText(find.byType(TextField).at(1), '3600');
+    FocusManager.instance.primaryFocus?.unfocus();
+    await t.tap(find.text('Yearly'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/15_plan_editor.png'));
+  });
+
+  testWidgets('close period', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.text('October 2026 is over'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/16_close_period.png'));
+  });
+
+  testWidgets('home scrolled', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.drag(find.byType(CustomScrollView), const Offset(0, -500));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/17_home_scrolled.png'));
   });
 }

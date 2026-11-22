@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../data/categories.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/plan_models.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
@@ -151,6 +152,33 @@ class EntryDetail extends StatelessWidget {
               ),
             ],
           ),
+          if (e.kind == EntryKind.spent && !e.voided && e.link == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Pressable(
+                onTap: () async {
+                  await state.addShortcut(
+                    Shortcut(title: e.title, paise: e.paise, category: e.category, method: e.method),
+                  );
+                  if (context.mounted) toast(context, '"${e.title}" added to Home as a one-tap shortcut');
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: p.line),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.bolt_rounded, size: 18, color: p.amber),
+                      const SizedBox(width: 6),
+                      Text('Make it a one-tap shortcut', style: ts(13.5, 700, p.text)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           const SizedBox(height: 18),
           Panel(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),

@@ -1,0 +1,200 @@
+// Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../theme/palette.dart';
+import '../../theme/theme.dart';
+import 'common.dart';
+
+/// Rupee amount input (digits + up to 2 decimals).
+class MoneyField extends StatelessWidget {
+  const MoneyField({super.key, required this.controller, this.hint = '0', this.onChanged, this.big = false});
+  final TextEditingController controller;
+  final String hint;
+  final ValueChanged<String>? onChanged;
+  final bool big;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,9}(\.\d{0,2})?'))],
+      style: ts(big ? 22 : 16, big ? 800 : 650, p.text, tabular: true),
+      decoration: InputDecoration(hintText: hint, prefixText: '₹ ', prefixStyle: ts(big ? 22 : 16, 800, p.mint)),
+    );
+  }
+}
+
+class FieldLabel extends StatelessWidget {
+  const FieldLabel(this.text, {super.key, this.top = 16});
+  final String text;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(top: top, bottom: 7),
+    child: Text(text, style: ts(13, 700, context.pal.textDim)),
+  );
+}
+
+/// A row with a title, optional subtitle and a switch.
+class SwitchRow extends StatelessWidget {
+  const SwitchRow({super.key, required this.title, this.sub, required this.value, required this.onChanged});
+  final String title;
+  final String? sub;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Pressable(
+      scale: .99,
+      onTap: () => onChanged(!value),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+        decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(16)),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: ts(14.5, 700, p.text)),
+                  if (sub != null) Text(sub!, style: ts(12.5, 500, p.textDim, height: 1.35)),
+                ],
+              ),
+            ),
+            Switch(value: value, onChanged: onChanged, activeThumbColor: p.onMint, activeTrackColor: p.mint),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Sheet chrome: drag handle, title, scrolling body, pinned bottom action.
+class SheetScaffold extends StatelessWidget {
+  const SheetScaffold({super.key, required this.title, required this.children, this.action, this.trailing});
+  final String title;
+  final List<Widget> children;
+  final Widget? action;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final mq = MediaQuery.of(context);
+    return Padding(
+      padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 10),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(color: p.line, borderRadius: BorderRadius.circular(4)),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+              child: Row(
+                children: [
+                  Expanded(child: Text(title, style: ts(18, 750, p.text))),
+                  ?trailing,
+                ],
+              ),
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+              ),
+            ),
+            if (action != null) Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 14), child: action),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Future<T?> showAppSheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  backgroundColor: context.pal.surface,
+  sheetAnimationStyle: AnimationStyle(
+    duration: context.motion(400),
+    curve: Curves.easeOutCubic,
+    reverseDuration: context.motion(240),
+  ),
+  builder: (_) => child,
+);
+
+Future<bool> confirm(BuildContext context, String title, String body, {String yes = 'Yes', bool danger = false}) async {
+  final p = context.pal;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: Text(body),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        TextButton(
+          onPressed: () => Navigator.pop(c, true),
+          child: Text(
+            yes,
+            style: TextStyle(color: danger ? p.coral : p.mint, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+    ),
+  );
+  return ok == true;
+}
+
+/// Thin progress ring with something in the middle (plan items, goals).
+class ProgressRing extends StatelessWidget {
+  const ProgressRing({super.key, required this.value, required this.color, this.size = 48, required this.child});
+  final double value;
+  final Color color;
+  final double size;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return SizedBox(
+      width: size,
+      height: size,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: value.clamp(0, 1)),
+        duration: context.motion(900),
+        curve: Curves.easeOutCubic,
+        builder: (_, v, c) => Stack(
+          fit: StackFit.expand,
+          children: [
+            CircularProgressIndicator(
+              value: v,
+              strokeWidth: 3.5,
+              strokeCap: StrokeCap.round,
+              backgroundColor: p.surface2,
+              color: color,
+            ),
+            Center(child: c),
+          ],
+        ),
+        child: child,
+      ),
+    );
+  }
+}

@@ -30,6 +30,7 @@ class Entry {
     this.remindAt,
     this.voided = false,
     required this.createdAt,
+    this.link,
   });
 
   final int? rowId;
@@ -46,6 +47,9 @@ class Entry {
   final DateTime? remindAt;
   final bool voided;
   final DateTime createdAt;
+
+  /// Id of the plan item (upcoming payment / goal) this entry pays or saves towards.
+  final String? link;
 
   bool get edited => rev > 1;
 
@@ -64,6 +68,8 @@ class Entry {
     DateTime? remindAt,
     bool clearRemind = false,
     bool? voided,
+    String? link,
+    bool clearLink = false,
   }) {
     return Entry(
       rowId: rowId,
@@ -80,6 +86,7 @@ class Entry {
       remindAt: clearRemind ? null : (remindAt ?? this.remindAt),
       voided: voided ?? this.voided,
       createdAt: createdAt,
+      link: clearLink ? null : (link ?? this.link),
     );
   }
 
@@ -98,6 +105,7 @@ class Entry {
     'voided': voided ? 1 : 0,
     'created_at': createdAt.millisecondsSinceEpoch,
     'current': 1,
+    'link_id': link,
   };
 
   static Entry fromRow(Map<String, Object?> r) => Entry(
@@ -115,6 +123,7 @@ class Entry {
     remindAt: r['remind_at'] == null ? null : DateTime.fromMillisecondsSinceEpoch(r['remind_at'] as int),
     voided: (r['voided'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+    link: r['link_id'] as String?,
   );
 
   /// Human list of what changed between two revisions (for the history view).
@@ -129,6 +138,7 @@ class Entry {
     if (a.at != b.at) out.add('Date/time changed');
     if (a.note != b.note) out.add('Note changed');
     if (a.important != b.important) out.add(b.important ? 'Starred' : 'Unstarred');
+    if (a.link != b.link) out.add(b.link == null ? 'Unlinked from plan' : 'Linked to a plan item');
     if (a.remindAt != b.remindAt) out.add(b.remindAt == null ? 'Reminder removed' : 'Reminder set');
     return out;
   }
@@ -141,6 +151,7 @@ class Profile {
     this.salaryDay = 1,
     this.onboarded = false,
     this.themeMode = 'system',
+    this.since,
   });
 
   final String name;
@@ -149,12 +160,23 @@ class Profile {
   final bool onboarded;
   final String themeMode;
 
-  Profile copyWith({String? name, int? monthlyPaise, int? salaryDay, bool? onboarded, String? themeMode}) => Profile(
+  /// Day the user started with Hisaab (periods before it are never "closed").
+  final DateTime? since;
+
+  Profile copyWith({
+    String? name,
+    int? monthlyPaise,
+    int? salaryDay,
+    bool? onboarded,
+    String? themeMode,
+    DateTime? since,
+  }) => Profile(
     name: name ?? this.name,
     monthlyPaise: monthlyPaise ?? this.monthlyPaise,
     salaryDay: salaryDay ?? this.salaryDay,
     onboarded: onboarded ?? this.onboarded,
     themeMode: themeMode ?? this.themeMode,
+    since: since ?? this.since,
   );
 
   Map<String, String> toKv() => {
@@ -163,6 +185,7 @@ class Profile {
     'profile.salaryDay': '$salaryDay',
     'profile.onboarded': onboarded ? '1' : '0',
     'profile.themeMode': themeMode,
+    if (since != null) 'profile.since': '${since!.millisecondsSinceEpoch}',
   };
 
   static Profile fromKv(Map<String, String> kv) => Profile(
@@ -171,5 +194,8 @@ class Profile {
     salaryDay: int.tryParse(kv['profile.salaryDay'] ?? '') ?? 1,
     onboarded: kv['profile.onboarded'] == '1',
     themeMode: kv['profile.themeMode'] ?? 'system',
+    since: int.tryParse(kv['profile.since'] ?? '') == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(int.parse(kv['profile.since']!)),
   );
 }

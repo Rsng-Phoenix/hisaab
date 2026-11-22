@@ -51,6 +51,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         monthlyPaise: parsePaise(_money.text.trim()),
         salaryDay: _day,
         onboarded: true,
+        since: DateTime.now(),
       ),
     );
   }

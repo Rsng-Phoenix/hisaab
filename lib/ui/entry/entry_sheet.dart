@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../data/categories.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/plan_icons.dart';
 import '../../data/store.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
@@ -14,7 +15,8 @@ import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
 
 /// Opens the add / edit sheet. Returns the saved entry, or null if dismissed.
-Future<Entry?> showEntrySheet(BuildContext context, {Entry? editing, EntryKind kind = EntryKind.spent}) {
+/// [preset] pre-fills a new entry (e.g. "Add money" to a goal) without editing anything.
+Future<Entry?> showEntrySheet(BuildContext context, {Entry? editing, Entry? preset, EntryKind kind = EntryKind.spent}) {
   return showModalBottomSheet<Entry>(
     context: context,
     isScrollControlled: true,
@@ -25,13 +27,14 @@ Future<Entry?> showEntrySheet(BuildContext context, {Entry? editing, EntryKind k
       curve: Curves.easeOutCubic,
       reverseDuration: context.motion(260),
     ),
-    builder: (_) => EntrySheet(editing: editing, initialKind: kind),
+    builder: (_) => EntrySheet(editing: editing, preset: preset, initialKind: kind),
   );
 }
 
 class EntrySheet extends StatefulWidget {
-  const EntrySheet({super.key, this.editing, this.initialKind = EntryKind.spent});
+  const EntrySheet({super.key, this.editing, this.preset, this.initialKind = EntryKind.spent});
   final Entry? editing;
+  final Entry? preset;
   final EntryKind initialKind;
 
   @override
@@ -51,6 +54,7 @@ class _EntrySheetState extends State<EntrySheet> {
   DateTime? _remindAt;
   String _note = '';
   bool _saving = false;
+  String? _link; // plan item this entry pays (spent) or saves towards (moved)
   int _shake = 0;
 
   bool get _editing => widget.editing != null;
@@ -58,9 +62,9 @@ class _EntrySheetState extends State<EntrySheet> {
   @override
   void initState() {
     super.initState();
-    final e = widget.editing;
+    final e = widget.editing ?? widget.preset;
     _kind = e?.kind ?? widget.initialKind;
-    _typed = e == null ? '' : paiseToTyped(e.paise);
+    _typed = e == null || e.paise == 0 ? '' : paiseToTyped(e.paise);
     _name = TextEditingController(text: e?.title ?? '');
     _category = e?.category ?? defaultCategory(_kind);
     _categoryPicked = e != null;
@@ -69,6 +73,7 @@ class _EntrySheetState extends State<EntrySheet> {
     _important = e?.important ?? false;
     _remindAt = e?.remindAt;
     _note = e?.note ?? '';
+    _link = e?.link;
     _nameFocus.addListener(() => setState(() {}));
   }
 
@@ -153,6 +158,7 @@ class _EntrySheetState extends State<EntrySheet> {
           important: _important,
           remindAt: _remindAt,
           createdAt: state.now(),
+          link: _linkFor(state, _kind),
         ),
       );
     } else {
@@ -167,6 +173,8 @@ class _EntrySheetState extends State<EntrySheet> {
         important: _important,
         remindAt: _remindAt,
         clearRemind: _remindAt == null,
+        link: _linkFor(state, _kind),
+        clearLink: _linkFor(state, _kind) == null,
       );
       if (Entry.diff(base, next, rupees).isEmpty) {
         if (mounted) Navigator.pop(context);
@@ -176,6 +184,72 @@ class _EntrySheetState extends State<EntrySheet> {
     }
     HapticFeedback.mediumImpact();
     if (mounted) Navigator.pop(context, saved);
+  }
+
+  /// The link only makes sense for matching kinds: payments for Spent, goals for Moved.
+  String? _linkFor(AppState state, EntryKind k) {
+    final item = _link == null ? null : state.planById(_link!);
+    if (item == null) return null;
+    if (k == EntryKind.spent && !item.isGoal) return item.id;
+    if (k == EntryKind.moved && item.isGoal) return item.id;
+    return null;
+  }
+
+  Future<void> _pickLink() async {
+    final state = AppScope.read(context);
+    final p = context.pal;
+    final items = _kind == EntryKind.moved ? state.activeGoals : state.activePayments;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (_) => _SheetFrame(
+        title: _kind == EntryKind.moved ? 'Towards a goal' : 'Pays an upcoming payment',
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final i in items)
+              Pressable(
+                onTap: () => Navigator.pop(context, i.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                  child: Row(
+                    children: [
+                      IconBubble(icon: planIcon(i.icon), color: Color(i.color), size: 38),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(i.name, style: ts(15, 650, p.text))),
+                      if (i.id == _link) Icon(Icons.check_circle_rounded, color: p.mint),
+                    ],
+                  ),
+                ),
+              ),
+            Pressable(
+              onTap: () => Navigator.pop(context, ''),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 4),
+                child: Row(
+                  children: [
+                    Icon(Icons.link_off_rounded, color: p.textDim),
+                    const SizedBox(width: 12),
+                    Text('Not linked', style: ts(15, 650, p.textDim)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null) return;
+    setState(() {
+      _link = picked.isEmpty ? null : picked;
+      final item = _link == null ? null : state.planById(_link!);
+      if (item != null) {
+        if (_name.text.trim().isEmpty) _name.text = item.name;
+        if (_paise == 0 && !item.isGoal) _typed = paiseToTyped(item.paise);
+        if (!item.isGoal && !_categoryPicked) _category = item.category;
+        if (item.isGoal) _category = 'Goal';
+      }
+    });
   }
 
   // ---------- pickers ----------
@@ -392,6 +466,20 @@ class _EntrySheetState extends State<EntrySheet> {
                           color: p.sky,
                           onTap: _editNote,
                         ),
+                        if (_kind != EntryKind.received &&
+                            (_kind == EntryKind.moved ? state.activeGoals : state.activePayments).isNotEmpty)
+                          Builder(
+                            builder: (context) {
+                              final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
+                              return PillChip(
+                                label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
+                                icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
+                                color: linked == null ? null : Color(linked.color),
+                                selected: linked != null,
+                                onTap: _pickLink,
+                              );
+                            },
+                          ),
                       ],
                     ),
                     const SizedBox(height: 14),

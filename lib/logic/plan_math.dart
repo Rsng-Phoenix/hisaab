@@ -1,0 +1,191 @@
+// Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import '../data/models.dart';
+import '../data/plan_models.dart';
+import 'period.dart';
+
+/// Same day N months later; clamps to the month's last day (31 Jan + 1 = 28/29 Feb).
+DateTime addMonths(DateTime d, int months) {
+  // Work in absolute months so negative steps across a year boundary are right (Jan - 3 = Oct of last year).
+  final total = d.year * 12 + (d.month - 1) + months;
+  final y = total ~/ 12;
+  final m = total % 12 + 1;
+  final last = DateTime(y, m + 1, 0).day;
+  return DateTime(y, m, d.day > last ? last : d.day, d.hour, d.minute);
+}
+
+/// Whole months from a to b (can be negative). 12 Aug -> 12 Nov = 3.
+int monthsBetween(DateTime a, DateTime b) {
+  var m = (b.year - a.year) * 12 + (b.month - a.month);
+  if (b.day < a.day) m -= 1;
+  return m;
+}
+
+DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
+
+/// Rounds paise up to whole rupees (set-asides read better as ₹590 than ₹589.67).
+int ceilRupee(int paise) => ((paise + 99) ~/ 100) * 100;
+
+enum DueState { covered, setAside, due, overdue, none }
+
+/// What a payment item means for one period.
+class PlanSlot {
+  const PlanSlot(this.state, this.reserve, {this.paidHere = 0});
+  final DueState state;
+
+  /// Money this item takes out of the period's free-to-spend.
+  final int reserve;
+
+  /// Linked payments already logged inside the period.
+  final int paidHere;
+}
+
+extension PlanItemMath on PlanItem {
+  /// When the previous payment happened (or would have), for repeating items.
+  DateTime? get lastPaid => repeats ? addMonths(nextDue, -cycleMonths) : null;
+
+  bool get usesSpread => spread && cycleMonths != 1;
+
+  String get cycleLabel => switch (cycleMonths) {
+    0 => 'once',
+    1 => 'every month',
+    12 => 'every year',
+    24 => 'every 2 years',
+    _ => 'every $cycleMonths months',
+  };
+
+  /// First period that saves towards the next payment: the period after the last payment,
+  /// or the period the item was added in if that is later (no pretend savings from before you started).
+  DateTime _firstSavingPeriod(int salaryDay) {
+    final created = Period.containing(createdAt, salaryDay);
+    final lp = lastPaid;
+    if (lp != null) {
+      final afterPaid = Period.containing(lp, salaryDay).shift(1, salaryDay);
+      if (afterPaid.start.isAfter(created.start)) return afterPaid.start;
+    }
+    return created.start;
+  }
+
+  /// Number of periods that save towards the next payment (including the one it is due in).
+  int periodsToSave(int salaryDay) {
+    final due = Period.containing(nextDue, salaryDay).start;
+    return (monthIndex(due) - monthIndex(_firstSavingPeriod(salaryDay)) + 1).clamp(1, 1200);
+  }
+
+  /// Monthly set-aside towards the next payment.
+  int monthlyShare(int salaryDay) {
+    if (!usesSpread) return paise;
+    return ceilRupee(paise ~/ periodsToSave(salaryDay));
+  }
+
+  /// How much is set aside towards the next payment by [now] (spread items; current period counted).
+  int readyBy(DateTime now, int salaryDay) {
+    if (!usesSpread) return 0;
+    final cur = Period.containing(now, salaryDay).start;
+    final n = periodsToSave(salaryDay);
+    final elapsed = (monthIndex(cur) - monthIndex(_firstSavingPeriod(salaryDay)) + 1).clamp(0, n);
+    return (monthlyShare(salaryDay) * elapsed).clamp(0, paise);
+  }
+
+  /// The same item as it will look after the payments due before [p] are made (for "coming months").
+  PlanItem projectedFor(Period p) {
+    var it = this;
+    var guard = 0;
+    while (it.repeats && p.start.isAfter(it.nextDue) && guard++ < 240) {
+      it = it.copyWith(nextDue: addMonths(it.nextDue, it.cycleMonths));
+    }
+    return it;
+  }
+
+  PlanSlot slot(Period p, DateTime now, List<Entry> linked, int salaryDay) {
+    final paid = linked
+        .where((e) => !e.voided && e.link == id && e.kind == EntryKind.spent && p.contains(e.at))
+        .fold<int>(0, (a, e) => a + e.paise);
+    final today = dayOf(now);
+    final current = p.contains(now);
+    final overdue = dayOf(nextDue).isBefore(today);
+
+    if (usesSpread) {
+      // Spread items reserve a steady share in every saving period up to (and including) the due one.
+      final share = monthlyShare(salaryDay);
+      final first = _firstSavingPeriod(salaryDay);
+      final active = !p.start.isBefore(first) && !p.start.isAfter(nextDue);
+      if (overdue && current) return PlanSlot(DueState.overdue, share, paidHere: paid);
+      if (p.contains(nextDue)) return PlanSlot(DueState.due, share, paidHere: paid);
+      if (active) return PlanSlot(DueState.setAside, share, paidHere: paid);
+      // Paid here and already moved on to the next cycle: this period still carried its share of the old one.
+      if (paid > 0) {
+        return PlanSlot(DueState.due, ceilRupee(paid ~/ (repeats ? cycleMonths : 1)), paidHere: paid);
+      }
+      return PlanSlot(DueState.none, 0, paidHere: paid);
+    }
+
+    // Pay-when-due items: the whole amount lands in the period it's due (or was paid).
+    if (overdue && current) return PlanSlot(DueState.overdue, paise + paid, paidHere: paid);
+    if (p.contains(nextDue)) return PlanSlot(DueState.due, paise + paid, paidHere: paid);
+    if (paid > 0) return PlanSlot(DueState.due, paid, paidHere: paid);
+    final lp = lastPaid;
+    if (lp != null && cycleMonths > 1 && !p.end.isAfter(nextDue) && p.end.isAfter(lp)) {
+      return PlanSlot(DueState.covered, 0);
+    }
+    return PlanSlot(DueState.none, 0);
+  }
+}
+
+/// Months since year 0 (for counting periods by their start month).
+int monthIndex(DateTime d) => d.year * 12 + d.month - 1;
+
+extension GoalMath on PlanItem {
+  int savedFrom(List<Entry> entries) =>
+      entries.where((e) => !e.voided && e.link == id && e.kind == EntryKind.moved).fold(0, (a, e) => a + e.paise);
+
+  /// Suggested monthly saving to hit the goal by its date.
+  int perMonthNeeded(List<Entry> entries, DateTime now) {
+    final left = paise - savedFrom(entries);
+    if (left <= 0) return 0;
+    final months = (monthsBetween(dayOf(now), dayOf(nextDue)) + 1).clamp(1, 1200);
+    return ceilRupee(left ~/ months);
+  }
+}
+
+/// The whole money picture for one period.
+class MonthPicture {
+  const MonthPicture({
+    required this.income,
+    required this.received,
+    required this.committed,
+    required this.saveTarget,
+    required this.saved,
+    required this.spent,
+    required this.spentToday,
+    required this.daysLeft,
+    required this.daysTotal,
+    required this.rollover,
+  });
+
+  final int income;
+  final int received;
+  final int committed; // bills + set-asides
+  final int saveTarget;
+  final int saved; // actually moved to savings this period
+  final int spent; // day-to-day spending (not plan payments)
+  final int spentToday;
+  final int daysLeft; // including today
+  final int daysTotal;
+  final bool rollover;
+
+  int get moneyIn => income + received;
+  int get savingsBucket => saved > saveTarget ? saved : saveTarget;
+  int get freeToSpend => moneyIn - committed - savingsBucket;
+  int get left => freeToSpend - spent;
+
+  /// Safe to spend today, before today's spending.
+  int get todayAllowance {
+    if (daysLeft <= 0) return 0;
+    if (!rollover) return daysTotal == 0 ? 0 : freeToSpend ~/ daysTotal;
+    final before = spent - spentToday;
+    final a = (freeToSpend - before) ~/ daysLeft;
+    return a < 0 ? 0 : a;
+  }
+
+  int get todayLeft => todayAllowance - spentToday;
+}

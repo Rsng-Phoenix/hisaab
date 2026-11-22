@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'data/store.dart';
+import 'services/reminders.dart';
 import 'state/app_state.dart';
 
 Future<void> main() async {
@@ -13,7 +14,13 @@ Future<void> main() async {
     const SystemUiOverlayStyle(systemNavigationBarColor: Colors.transparent, statusBarColor: Colors.transparent),
   );
   final store = await SqlLedgerStore.open();
-  final state = AppState(store);
+  final reminders = PhoneReminders();
+  final state = AppState(store, reminders: reminders);
   await state.load();
   runApp(HisaabApp(state: state));
+  // Ask for notification permission after the first frame, not before the UI shows.
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    await reminders.init();
+    await reminders.replaceAll(state.reminderSpecs());
+  });
 }

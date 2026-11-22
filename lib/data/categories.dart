@@ -38,6 +38,8 @@ const categories = <Category>[
   Category('Savings', Icons.savings_rounded, Color(0xFF5AB4FF), kinds: {EntryKind.moved}),
   Category('Investment', Icons.show_chart_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
   Category('Emergency fund', Icons.shield_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.moved}),
+  Category('Carried over', Icons.redo_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received, EntryKind.spent}),
+  Category('Goal', Icons.flag_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
 ];
 
 Category categoryNamed(String name) =>
