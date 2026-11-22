@@ -42,6 +42,16 @@ void main() {
     expect(addMonths(DateTime(2027, 3, 31), -1), DateTime(2027, 2, 28));
   });
 
+  test('just paid a 3-monthly bill: saving for the next one starts next month', () {
+    // Paid 5 Nov (next 5 Feb), months start on the 25th: 25 Nov, 25 Dec, 25 Jan save towards 5 Feb.
+    final act = item('ACT', 3182, 3, DateTime(2027, 2, 5)); // added 22 Nov
+    expect(act.lastPaid, DateTime(2026, 11, 5));
+    expect(act.savingStarts(25), DateTime(2026, 11, 25));
+    expect(act.periodsToSave(25), 3);
+    expect(act.monthlyShare(25), 106100); // ₹3,182 / 3, rounded up to the rupee
+    expect(act.readyBy(DateTime(2026, 11, 22), 25), 0);
+  });
+
   test('WiFi every 3 months, saved up monthly', () {
     final wifi = item('WiFi', 1770, 3, DateTime(2027, 1, 12));
     expect(wifi.monthlyShare(1), 59000);

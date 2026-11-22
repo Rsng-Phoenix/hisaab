@@ -1,5 +1,6 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../data/money.dart';
 import '../../data/plan_icons.dart';
@@ -164,7 +165,7 @@ class PlanCard extends StatelessWidget {
                     ),
                   if (!compact && i.usesSpread)
                     Text(
-                      '${rupees(i.monthlyShare(s.profile.salaryDay))}/month · ${rupees(ready)} ready',
+                      _savingLine(i, s.now(), s.profile.salaryDay, ready),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ts(12, 500, p.textDim),
@@ -260,4 +261,14 @@ List<_Section> _sections(AppState s, List<PlanItem> items) {
     out.add(_Section('Family', Icons.family_restroom_rounded, const Color(0xFFF2B880), family, mine(family)));
   }
   return out;
+}
+
+/// "₹213/month · ₹0 ready", or, right after a payment, when saving for the next one begins.
+String _savingLine(PlanItem i, DateTime now, int salaryDay, int ready) {
+  final perMonth = '${rupees(i.monthlyShare(salaryDay))}/month';
+  final starts = i.savingStarts(salaryDay);
+  if (!starts.isAfter(now)) return '$perMonth · ${rupees(ready)} ready';
+  final d = DateFormat('d MMM');
+  final paid = i.lastPaid;
+  return '${paid == null ? '' : 'Paid ${d.format(paid)} · '}$perMonth from ${d.format(starts)}';
 }

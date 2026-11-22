@@ -67,6 +67,9 @@ extension PlanItemMath on PlanItem {
     return created.start;
   }
 
+  /// When saving towards the next payment begins (start of that month).
+  DateTime savingStarts(int salaryDay) => _firstSavingPeriod(salaryDay);
+
   /// Number of periods that save towards the next payment (including the one it is due in).
   int periodsToSave(int salaryDay) {
     final due = Period.containing(nextDue, salaryDay).start;
