@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import '../../data/money.dart';
 import '../../data/plan_icons.dart';
 import '../../data/plan_models.dart';
+import '../../logic/breakdown.dart';
 import '../../logic/plan_math.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../breakdown/breakdown_view.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 import 'plan_editor.dart';
@@ -29,32 +31,38 @@ class UpcomingTab extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 130),
       children: [
         FadeSlideIn(
-          child: Panel(
-            gradient: LinearGradient(
-              colors: [p.surface2, p.surface],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            child: Row(
-              children: [
-                IconBubble(icon: Icons.event_repeat_rounded, color: p.amber, size: 48),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Set aside this month', style: ts(13, 650, p.textDim)),
-                      CountUpMoney(committed, style: ts(24, 800, p.text, tabular: true)),
-                      Text(
-                        items.isEmpty
-                            ? 'Add bills and things you pay every few months'
-                            : 'for ${items.length} upcoming ${items.length == 1 ? 'payment' : 'payments'}',
-                        style: ts(12.5, 600, p.textDim),
-                      ),
-                    ],
+          // Tap to see which bills and set-asides make up this amount.
+          child: Pressable(
+            scale: .98,
+            onTap: () => showMonthBreakdown(context, period, open: Line.committed),
+            child: Panel(
+              gradient: LinearGradient(
+                colors: [p.surface2, p.surface],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              child: Row(
+                children: [
+                  IconBubble(icon: Icons.event_repeat_rounded, color: p.amber, size: 48),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Set aside this month', style: ts(13, 650, p.textDim)),
+                        CountUpMoney(committed, style: ts(24, 800, p.text, tabular: true)),
+                        Text(
+                          items.isEmpty
+                              ? 'Add bills and things you pay every few months'
+                              : 'for ${items.length} upcoming ${items.length == 1 ? 'payment' : 'payments'}',
+                          style: ts(12.5, 600, p.textDim),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  Icon(Icons.chevron_right_rounded, color: p.textFaint),
+                ],
+              ),
             ),
           ),
         ),
