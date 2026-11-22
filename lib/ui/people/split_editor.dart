@@ -34,6 +34,7 @@ class _SplitSheetState extends State<_SplitSheet> {
   Widget build(BuildContext context) {
     final ok = computeShares(widget.total, _c) != null && _c.people.any((x) => x != me || _c.payer != me);
     return SheetScaffold(
+      fixed: true,
       title: 'Split ${rupees(widget.total)}',
       trailing: widget.initial == null
           ? null

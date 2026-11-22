@@ -152,6 +152,7 @@ class _PlanEditorState extends State<PlanEditor> {
     final iconKeys = planIcons.keys.toList();
 
     return SheetScaffold(
+      fixed: true,
       title: widget.item == null ? (_goal ? 'New goal' : 'New upcoming payment') : 'Edit',
       action: PrimaryButton(label: 'Save', icon: Icons.check_rounded, onTap: _valid ? _save : null),
       children: [

@@ -459,3 +459,95 @@ void toast(BuildContext context, String msg, {String? action, VoidCallback? onAc
     ),
   );
 }
+
+/// Sliding segmented switch. The thumb glides (no overshoot) and is clipped to the track,
+/// so it can never spill outside the box. Optional per-segment accent colours.
+class SegmentSwitch extends StatelessWidget {
+  const SegmentSwitch({
+    super.key,
+    required this.labels,
+    required this.index,
+    required this.onChanged,
+    this.colors,
+    this.height = 46,
+    this.solidThumb = false,
+  });
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
+  final List<Color>? colors;
+  final double height;
+
+  /// Plain surface-coloured thumb (tabs) instead of a tinted, outlined one (modes).
+  final bool solidThumb;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final c = colors?[index] ?? p.mint;
+    return Container(
+      height: height,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(16)),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth / labels.length;
+            return Stack(
+              children: [
+                AnimatedPositioned(
+                  duration: context.motion(340),
+                  curve: Curves.easeOutQuart,
+                  left: w * index,
+                  top: 0,
+                  bottom: 0,
+                  width: w,
+                  child: AnimatedContainer(
+                    duration: context.motion(340),
+                    decoration: BoxDecoration(
+                      color: solidThumb ? p.surface : c.withValues(alpha: .18),
+                      borderRadius: BorderRadius.circular(12),
+                      border: solidThumb ? null : Border.all(color: c.withValues(alpha: .6)),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < labels.length; i++)
+                      Expanded(
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () {
+                            if (i == index) return;
+                            HapticFeedback.selectionClick();
+                            onChanged(i);
+                          },
+                          child: Center(
+                            child: FittedBox(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 6),
+                                child: AnimatedDefaultTextStyle(
+                                  duration: context.motion(200),
+                                  style: ts(
+                                    14,
+                                    700,
+                                    i == index ? (solidThumb ? p.text : (colors?[i] ?? p.mint)) : p.textDim,
+                                  ),
+                                  child: Text(labels[i]),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

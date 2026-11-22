@@ -1,4 +1,7 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -14,7 +17,7 @@ import 'people/people_screen.dart';
 import 'plan/plan_screen.dart';
 import 'widgets/common.dart';
 
-/// Main frame: four tabs and the big + in the middle of a floating bar.
+/// Main frame: four tabs and the big + in the middle of a floating glass bar.
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -60,7 +63,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     final pages = [
       HomeScreen(onSeeAll: () => _go(1), onPeople: () => _go(2)),
       const ActivityScreen(),
@@ -78,69 +80,217 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         ),
         child: IndexedStack(index: _tab, children: pages),
       ),
-      bottomNavigationBar: DecoratedBox(
-        // Soft fade so list content doesn't show around the floating bar.
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [p.bg.withValues(alpha: 0), p.bg.withValues(alpha: .92), p.bg],
-            stops: const [0, .35, 1],
-          ),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 18, 14, 10),
-            child: Container(
-              height: 70,
-              decoration: BoxDecoration(
-                color: p.surface.withValues(alpha: .96),
-                borderRadius: BorderRadius.circular(26),
-                border: Border.all(color: p.line),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: Theme.of(context).brightness == Brightness.dark ? .28 : .07),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
+      bottomNavigationBar: _GlassNav(tab: _tab, onTab: _go, onAdd: _add),
+    );
+  }
+}
+
+/// Frosted-glass bottom bar. A glass pill slides between tabs like liquid: the leading edge
+/// races ahead and the trailing edge catches up. The picked icon does a small hop.
+class _GlassNav extends StatefulWidget {
+  const _GlassNav({required this.tab, required this.onTab, required this.onAdd});
+  final int tab;
+  final ValueChanged<int> onTab;
+  final VoidCallback onAdd;
+
+  @override
+  State<_GlassNav> createState() => _GlassNavState();
+}
+
+class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixin {
+  // Five equal slots: Home, Activity, [+], People, Plan.
+  static const _slotOf = [0, 1, 3, 4];
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))
+    ..value = 1;
+  late double _from = _slotOf[widget.tab].toDouble();
+  late double _to = _from;
+
+  @override
+  void didUpdateWidget(_GlassNav old) {
+    super.didUpdateWidget(old);
+    if (old.tab == widget.tab) return;
+    // Start from wherever the pill is right now, so quick taps chain smoothly.
+    final (a, b) = _edges();
+    _from = (a + b) / 2;
+    _to = _slotOf[widget.tab].toDouble();
+    if (context.motion(1) == Duration.zero) {
+      _c.value = 1;
+    } else {
+      _c.forward(from: 0);
+    }
+  }
+
+  /// Left and right edge positions (in slots) at the current animation value.
+  (double, double) _edges() {
+    final t = _c.value;
+    final fast = Curves.easeOutCubic.transform(t);
+    final slow = Curves.easeInOutCubic.transform(const Interval(.12, 1).transform(t));
+    final lead = _from + (_to - _from) * fast;
+    final trail = _from + (_to - _from) * slow;
+    return lead < trail ? (lead, trail) : (trail, lead);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: Container(
+          height: 72,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: dark ? .35 : .08),
+                blurRadius: 28,
+                offset: const Offset(0, 10),
               ),
-              child: Row(
-                children: [
-                  _NavItem(icon: Icons.space_dashboard_rounded, label: 'Home', on: _tab == 0, onTap: () => _go(0)),
-                  _NavItem(icon: Icons.receipt_long_rounded, label: 'Activity', on: _tab == 1, onTap: () => _go(1)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Pressable(
-                      haptic: false,
-                      scale: .9,
-                      onTap: _add,
-                      child: Container(
-                        width: 58,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [p.mint, Color.lerp(p.mint, p.sky, .45)!],
-                          ),
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [
-                            BoxShadow(color: p.mint.withValues(alpha: .4), blurRadius: 16, offset: const Offset(0, 4)),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(28),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      p.surface2.withValues(alpha: dark ? .72 : .80),
+                      p.surface.withValues(alpha: dark ? .62 : .72),
+                    ],
+                  ),
+                  border: Border.all(color: Colors.white.withValues(alpha: dark ? .08 : .55)),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final slot = box.maxWidth / 5;
+                    return Stack(
+                      children: [
+                        AnimatedBuilder(
+                          animation: _c,
+                          builder: (_, _) {
+                            final (a, b) = _edges();
+                            const inset = 8.0;
+                            return Positioned(
+                              left: a * slot + inset,
+                              width: (b - a) * slot + slot - inset * 2,
+                              top: 8,
+                              bottom: 8,
+                              child: _GlassPill(dark: dark),
+                            );
+                          },
+                        ),
+                        Row(
+                          children: [
+                            _NavItem(
+                              icon: Icons.space_dashboard_rounded,
+                              label: 'Home',
+                              on: widget.tab == 0,
+                              onTap: () => widget.onTab(0),
+                            ),
+                            _NavItem(
+                              icon: Icons.receipt_long_rounded,
+                              label: 'Activity',
+                              on: widget.tab == 1,
+                              onTap: () => widget.onTab(1),
+                            ),
+                            Expanded(
+                              child: Center(child: _AddButton(onTap: widget.onAdd)),
+                            ),
+                            _NavItem(
+                              icon: Icons.people_alt_rounded,
+                              label: 'People',
+                              on: widget.tab == 2,
+                              onTap: () => widget.onTab(2),
+                            ),
+                            _NavItem(
+                              icon: Icons.event_note_rounded,
+                              label: 'Plan',
+                              on: widget.tab == 3,
+                              onTap: () => widget.onTab(3),
+                            ),
                           ],
                         ),
-                        child: Icon(Icons.add_rounded, color: p.onMint, size: 30, semanticLabel: 'Add entry'),
-                      ),
-                    ),
-                  ),
-                  _NavItem(icon: Icons.people_alt_rounded, label: 'People', on: _tab == 2, onTap: () => _go(2)),
-                  _NavItem(icon: Icons.event_note_rounded, label: 'Plan', on: _tab == 3, onTap: () => _go(3)),
-                ],
+                      ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _GlassPill extends StatelessWidget {
+  const _GlassPill({required this.dark});
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [p.mint.withValues(alpha: .26), p.mint.withValues(alpha: .08)],
+        ),
+        border: Border.all(color: p.mint.withValues(alpha: .35)),
+        boxShadow: [BoxShadow(color: p.mint.withValues(alpha: .18), blurRadius: 18)],
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        // Thin highlight along the top edge sells the glass.
+        child: Container(
+          height: 1.2,
+          margin: const EdgeInsets.symmetric(horizontal: 14),
+          color: Colors.white.withValues(alpha: dark ? .25 : .7),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Pressable(
+      haptic: false,
+      scale: .9,
+      onTap: onTap,
+      child: Container(
+        width: 56,
+        height: 50,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [p.mint, Color.lerp(p.mint, p.sky, .45)!],
+          ),
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [BoxShadow(color: p.mint.withValues(alpha: .4), blurRadius: 16, offset: const Offset(0, 4))],
+        ),
+        child: Icon(Icons.add_rounded, color: p.onMint, size: 30, semanticLabel: 'Add entry'),
       ),
     );
   }
@@ -163,17 +313,24 @@ class _NavItem extends StatelessWidget {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            AnimatedContainer(
-              duration: context.motion(260),
-              curve: Curves.easeOutBack,
-              padding: EdgeInsets.symmetric(horizontal: on ? 16 : 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: on ? p.mint.withValues(alpha: .14) : Colors.transparent,
-                borderRadius: BorderRadius.circular(12),
+            // Hop: up and a touch bigger, then settle, each time this tab gets picked.
+            TweenAnimationBuilder<double>(
+              key: ValueKey(on),
+              tween: Tween(begin: 0, end: 1),
+              duration: on ? context.motion(460) : Duration.zero,
+              builder: (_, v, child) {
+                final hop = on ? math.sin(math.pi * v) : 0.0;
+                return Transform.translate(
+                  offset: Offset(0, -5 * hop),
+                  child: Transform.scale(scale: 1 + .14 * hop, child: child),
+                );
+              },
+              child: AnimatedSwitcher(
+                duration: context.motion(220),
+                child: Icon(icon, key: ValueKey(on), size: 23, color: on ? p.mint : p.textDim),
               ),
-              child: Icon(icon, size: 22, color: on ? p.mint : p.textDim),
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             FittedBox(
               child: AnimatedDefaultTextStyle(
                 duration: context.motion(200),

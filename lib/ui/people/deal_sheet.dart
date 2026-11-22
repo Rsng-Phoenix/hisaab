@@ -197,35 +197,14 @@ class _DealSheetState extends State<_DealSheet> {
 
     return SheetScaffold(
       title: title,
+      fixed: true,
+      bottom: widget.editing == null && _mode != DealMode.settle ? _modeSwitch() : null,
       action: PrimaryButton(
         label: widget.editing == null ? 'Save' : 'Save changes',
         icon: Icons.check_rounded,
         onTap: valid ? _save : null,
       ),
       children: [
-        if (widget.editing == null && _mode != DealMode.settle) ...[
-          Row(
-            children: [
-              for (final m in [DealMode.expense, DealMode.lend, DealMode.borrow]) ...[
-                Expanded(
-                  child: PillChip(
-                    dense: true,
-                    label: switch (m) {
-                      DealMode.expense => 'Split bill',
-                      DealMode.lend => 'I lent',
-                      DealMode.borrow => 'I borrowed',
-                      DealMode.settle => '',
-                    },
-                    selected: _mode == m,
-                    onTap: () => setState(() => _mode = m),
-                  ),
-                ),
-                if (m != DealMode.borrow) const SizedBox(width: 6),
-              ],
-            ],
-          ),
-          const SizedBox(height: 12),
-        ],
         if (_mode == DealMode.settle) _settleHeader(s, p),
         MoneyField(controller: _amount, onChanged: (_) => setState(() {}), big: true),
         const SizedBox(height: 10),
@@ -315,6 +294,16 @@ class _DealSheetState extends State<_DealSheet> {
         ],
         const SizedBox(height: 10),
       ],
+    );
+  }
+
+  /// Split bill / I lent / I borrowed - pinned above Save so it never moves when the form changes.
+  Widget _modeSwitch() {
+    const modes = [DealMode.expense, DealMode.lend, DealMode.borrow];
+    return SegmentSwitch(
+      labels: const ['Split bill', 'I lent', 'I borrowed'],
+      index: modes.indexOf(_mode),
+      onChanged: (i) => setState(() => _mode = modes[i]),
     );
   }
 

@@ -15,6 +15,7 @@ import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../people/split_editor.dart';
 import '../widgets/entry_tile.dart';
+import '../widgets/fields.dart' show fixedSheetHeight;
 
 /// Opens the add / edit sheet. Returns the saved entry, or null if dismissed.
 /// [preset] pre-fills a new entry (e.g. "Add money" to a goal) without editing anything.
@@ -410,156 +411,161 @@ class _EntrySheetState extends State<EntrySheet> {
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        width: 40,
-                        height: 4,
-                        decoration: BoxDecoration(color: p.line, borderRadius: BorderRadius.circular(4)),
+        // Fixed height: switching Spent / Received / Moved never resizes the sheet or moves a button.
+        child: SizedBox(
+          height: fixedSheetHeight(mq),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(color: p.line, borderRadius: BorderRadius.circular(4)),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Text(_editing ? 'Edit entry' : 'New entry', style: ts(18, 750, p.text)),
-                        const Spacer(),
-                        if (_editing) Text('rev ${widget.editing!.rev + 1}', style: ts(12, 600, p.textFaint)),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    KindSwitch(value: _kind, onChanged: _setKind),
-                    const SizedBox(height: 10),
-                    _AmountDisplay(typed: _typed, color: accent, shake: _shake),
-                    TextField(
-                      controller: _name,
-                      focusNode: _nameFocus,
-                      onChanged: _onNameChanged,
-                      textCapitalization: TextCapitalization.sentences,
-                      textInputAction: TextInputAction.done,
-                      maxLength: 60,
-                      style: ts(16, 600, p.text),
-                      decoration: InputDecoration(
-                        counterText: '',
-                        hintText: switch (_kind) {
-                          EntryKind.spent => 'What was it for?',
-                          EntryKind.received => 'Where did it come from?',
-                          EntryKind.moved => 'Moved where?',
-                        },
-                        prefixIcon: Icon(Icons.edit_rounded, size: 18, color: p.textFaint),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Text(_editing ? 'Edit entry' : 'New entry', style: ts(18, 750, p.text)),
+                          const Spacer(),
+                          if (_editing) Text('rev ${widget.editing!.rev + 1}', style: ts(12, 600, p.textFaint)),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        _BumpOnChange(
-                          value: _category,
-                          child: PillChip(
-                            label: cat.name,
-                            icon: cat.icon,
-                            color: cat.color,
-                            selected: true,
-                            onTap: _pickCategory,
+                      const SizedBox(height: 6),
+                      _AmountDisplay(typed: _typed, color: accent, shake: _shake),
+                      TextField(
+                        controller: _name,
+                        focusNode: _nameFocus,
+                        onChanged: _onNameChanged,
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.done,
+                        maxLength: 60,
+                        style: ts(16, 600, p.text),
+                        decoration: InputDecoration(
+                          counterText: '',
+                          hintText: switch (_kind) {
+                            EntryKind.spent => 'What was it for?',
+                            EntryKind.received => 'Where did it come from?',
+                            EntryKind.moved => 'Moved where?',
+                          },
+                          prefixIcon: Icon(Icons.edit_rounded, size: 18, color: p.textFaint),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _BumpOnChange(
+                            value: _category,
+                            child: PillChip(
+                              label: cat.name,
+                              icon: cat.icon,
+                              color: cat.color,
+                              selected: true,
+                              onTap: _pickCategory,
+                            ),
                           ),
-                        ),
-                        PillChip(
-                          label: _at == null ? 'Now' : _fmtWhen(_at!, state.now()),
-                          icon: Icons.schedule_rounded,
-                          selected: _at != null,
-                          onTap: _pickWhen,
-                        ),
-                        PillChip(label: method.name, icon: method.icon, onTap: _pickMethod),
-                        if (!_editing && _kind == EntryKind.spent)
                           PillChip(
-                            label: _splitLabel(state),
-                            icon: _split == null ? Icons.person_rounded : Icons.call_split_rounded,
+                            label: _at == null ? 'Now' : _fmtWhen(_at!, state.now()),
+                            icon: Icons.schedule_rounded,
+                            selected: _at != null,
+                            onTap: _pickWhen,
+                          ),
+                          PillChip(label: method.name, icon: method.icon, onTap: _pickMethod),
+                          if (!_editing && _kind == EntryKind.spent)
+                            PillChip(
+                              label: _splitLabel(state),
+                              icon: _split == null ? Icons.person_rounded : Icons.call_split_rounded,
+                              color: p.sky,
+                              selected: _split != null,
+                              onTap: () async {
+                                final c = await showSplitSheet(
+                                  context,
+                                  total: _paise <= 0 ? 100 : _paise,
+                                  initial: _split,
+                                );
+                                if (c == null) return;
+                                setState(() => _split = c.people.isEmpty ? null : c);
+                              },
+                            ),
+                          _BumpOnChange(
+                            value: _important,
+                            child: PillChip(
+                              label: _important ? 'Starred' : 'Star',
+                              icon: _important ? Icons.star_rounded : Icons.star_outline_rounded,
+                              color: p.amber,
+                              selected: _important,
+                              onTap: () => setState(() => _important = !_important),
+                            ),
+                          ),
+                          PillChip(
+                            label: _remindAt == null ? 'Remind' : _fmtWhen(_remindAt!, state.now()),
+                            icon: _remindAt == null
+                                ? Icons.notifications_none_rounded
+                                : Icons.notifications_active_rounded,
+                            color: p.violet,
+                            selected: _remindAt != null,
+                            onTap: _pickRemind,
+                          ),
+                          PillChip(
+                            label: _note.isEmpty ? 'Note' : _note,
+                            icon: Icons.sticky_note_2_outlined,
+                            selected: _note.isNotEmpty,
                             color: p.sky,
-                            selected: _split != null,
-                            onTap: () async {
-                              final c = await showSplitSheet(
-                                context,
-                                total: _paise <= 0 ? 100 : _paise,
-                                initial: _split,
-                              );
-                              if (c == null) return;
-                              setState(() => _split = c.people.isEmpty ? null : c);
-                            },
+                            onTap: _editNote,
                           ),
-                        _BumpOnChange(
-                          value: _important,
-                          child: PillChip(
-                            label: _important ? 'Starred' : 'Star',
-                            icon: _important ? Icons.star_rounded : Icons.star_outline_rounded,
-                            color: p.amber,
-                            selected: _important,
-                            onTap: () => setState(() => _important = !_important),
-                          ),
-                        ),
-                        PillChip(
-                          label: _remindAt == null ? 'Remind' : _fmtWhen(_remindAt!, state.now()),
-                          icon: _remindAt == null
-                              ? Icons.notifications_none_rounded
-                              : Icons.notifications_active_rounded,
-                          color: p.violet,
-                          selected: _remindAt != null,
-                          onTap: _pickRemind,
-                        ),
-                        PillChip(
-                          label: _note.isEmpty ? 'Note' : _note,
-                          icon: Icons.sticky_note_2_outlined,
-                          selected: _note.isNotEmpty,
-                          color: p.sky,
-                          onTap: _editNote,
-                        ),
-                        if (_kind != EntryKind.received &&
-                            (_kind == EntryKind.moved ? state.activeGoals : state.activePayments).isNotEmpty)
-                          Builder(
-                            builder: (context) {
-                              final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
-                              return PillChip(
-                                label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
-                                icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
-                                color: linked == null ? null : Color(linked.color),
-                                selected: linked != null,
-                                onTap: _pickLink,
-                              );
-                            },
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    AnimatedSize(
-                      duration: context.motion(240),
-                      curve: Curves.easeOutCubic,
-                      child: keyboard ? const SizedBox(width: double.infinity) : NumPad(onKey: _key, keyHeight: keyH),
-                    ),
-                  ],
+                          if (_kind != EntryKind.received &&
+                              (_kind == EntryKind.moved ? state.activeGoals : state.activePayments).isNotEmpty)
+                            Builder(
+                              builder: (context) {
+                                final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
+                                return PillChip(
+                                  label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
+                                  icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
+                                  color: linked == null ? null : Color(linked.color),
+                                  selected: linked != null,
+                                  onTap: _pickLink,
+                                );
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            // Save stays pinned at the bottom so it is always reachable, even on small phones.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 6, 18, 14),
-              child: PrimaryButton(
-                label: _saving
-                    ? 'Saving…'
-                    : (_editing ? 'Save changes' : 'Save ${_paise > 0 ? rupees(_paise) : ''}'.trim()),
-                icon: Icons.check_rounded,
-                onTap: _paise > 0 ? _save : null,
+              // Pinned bottom block: number pad, type switch, Save. These never move.
+              if (!keyboard)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                  child: NumPad(onKey: _key, keyHeight: keyH),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
+                child: KindSwitch(value: _kind, onChanged: _setKind),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                child: PrimaryButton(
+                  label: _saving
+                      ? 'Saving…'
+                      : (_editing ? 'Save changes' : 'Save ${_paise > 0 ? rupees(_paise) : ''}'.trim()),
+                  icon: Icons.check_rounded,
+                  onTap: _paise > 0 ? _save : null,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -577,7 +583,7 @@ String _fmtWhen(DateTime t, DateTime now) {
   return '${DateFormat(t.year == now.year ? 'd MMM' : 'd MMM y').format(t)}, $time';
 }
 
-/// Spent / Received / Moved with a sliding, colour-changing thumb.
+/// Spent / Received / Moved: sliding, colour-changing thumb, clipped so it never leaves the box.
 class KindSwitch extends StatelessWidget {
   const KindSwitch({super.key, required this.value, required this.onChanged});
   final EntryKind value;
@@ -585,60 +591,12 @@ class KindSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = context.pal;
     const kinds = EntryKind.values;
-    final i = kinds.indexOf(value);
-    final c = kindColor(context, value);
-    return Container(
-      height: 46,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(16)),
-      child: LayoutBuilder(
-        builder: (context, box) {
-          final w = box.maxWidth / kinds.length;
-          return Stack(
-            children: [
-              AnimatedPositioned(
-                duration: context.motion(320),
-                curve: Curves.easeOutBack,
-                left: w * i,
-                top: 0,
-                bottom: 0,
-                width: w,
-                child: AnimatedContainer(
-                  duration: context.motion(320),
-                  decoration: BoxDecoration(
-                    color: c.withValues(alpha: .18),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: c.withValues(alpha: .6)),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  for (final k in kinds)
-                    Expanded(
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          onChanged(k);
-                        },
-                        child: Center(
-                          child: AnimatedDefaultTextStyle(
-                            duration: context.motion(200),
-                            style: ts(14, 700, k == value ? kindColor(context, k) : p.textDim),
-                            child: Text(k.label),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          );
-        },
-      ),
+    return SegmentSwitch(
+      labels: [for (final k in kinds) k.label],
+      colors: [for (final k in kinds) kindColor(context, k)],
+      index: kinds.indexOf(value),
+      onChanged: (i) => onChanged(kinds[i]),
     );
   }
 }

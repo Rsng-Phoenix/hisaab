@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../widgets/common.dart';
 import 'budget_tab.dart';
 import 'goals_tab.dart';
 import 'income_tab.dart';
@@ -50,54 +51,7 @@ class _PlanScreenState extends State<PlanScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Container(
-              height: 44,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(15)),
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final w = box.maxWidth / _tabs.length;
-                  return Stack(
-                    children: [
-                      AnimatedPositioned(
-                        duration: context.motion(320),
-                        curve: Curves.easeOutBack,
-                        left: w * _tab,
-                        top: 0,
-                        bottom: 0,
-                        width: w,
-                        child: Container(
-                          decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(11)),
-                        ),
-                      ),
-                      Row(
-                        children: [
-                          for (var i = 0; i < _tabs.length; i++)
-                            Expanded(
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: () => _go(i),
-                                child: Center(
-                                  child: FittedBox(
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                                      child: AnimatedDefaultTextStyle(
-                                        duration: context.motion(200),
-                                        style: ts(13, 700, i == _tab ? p.text : p.textDim),
-                                        child: Text(_tabs[i]),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  );
-                },
-              ),
-            ),
+            child: SegmentSwitch(labels: _tabs, index: _tab, onChanged: _go, solidThumb: true, height: 44),
           ),
           Expanded(
             child: AnimatedSwitcher(

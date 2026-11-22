@@ -78,53 +78,77 @@ class SwitchRow extends StatelessWidget {
 
 /// Sheet chrome: drag handle, title, scrolling body, pinned bottom action.
 class SheetScaffold extends StatelessWidget {
-  const SheetScaffold({super.key, required this.title, required this.children, this.action, this.trailing});
+  const SheetScaffold({
+    super.key,
+    required this.title,
+    required this.children,
+    this.action,
+    this.trailing,
+    this.bottom,
+    this.fixed = false,
+  });
   final String title;
   final List<Widget> children;
   final Widget? action;
   final Widget? trailing;
 
+  /// Pinned just above [action] (mode switches live here, in thumb reach, never moving).
+  final Widget? bottom;
+
+  /// Fixed height: switching modes inside the sheet never makes it grow or shrink.
+  final bool fixed;
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     final mq = MediaQuery.of(context);
+    final column = Column(
+      mainAxisSize: fixed ? MainAxisSize.max : MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: 10),
+        Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(color: p.line, borderRadius: BorderRadius.circular(4)),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
+          child: Row(
+            children: [
+              Expanded(child: Text(title, style: ts(18, 750, p.text))),
+              ?trailing,
+            ],
+          ),
+        ),
+        Flexible(
+          fit: fixed ? FlexFit.tight : FlexFit.loose,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+          ),
+        ),
+        if (bottom != null) Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 0), child: bottom),
+        if (action != null) Padding(padding: const EdgeInsets.fromLTRB(20, 10, 20, 14), child: action),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const SizedBox(height: 10),
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(color: p.line, borderRadius: BorderRadius.circular(4)),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 4),
-              child: Row(
-                children: [
-                  Expanded(child: Text(title, style: ts(18, 750, p.text))),
-                  ?trailing,
-                ],
-              ),
-            ),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
-              ),
-            ),
-            if (action != null) Padding(padding: const EdgeInsets.fromLTRB(20, 6, 20, 14), child: action),
-          ],
-        ),
+        child: fixed ? SizedBox(height: fixedSheetHeight(mq), child: column) : column,
       ),
     );
   }
+}
+
+/// One height for every fixed sheet: tall enough for the biggest mode, never taller than the screen allows.
+double fixedSheetHeight(MediaQueryData mq) {
+  final room = mq.size.height - mq.padding.top - mq.padding.bottom - mq.viewInsets.bottom - 24;
+  final want = mq.size.height * .86;
+  return want < room ? want : room;
 }
 
 Future<T?> showAppSheet<T>(BuildContext context, Widget child) => showModalBottomSheet<T>(
