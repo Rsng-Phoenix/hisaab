@@ -100,13 +100,13 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                               onTap: _unlock,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 14),
-                                decoration: BoxDecoration(color: p.mint, borderRadius: BorderRadius.circular(18)),
+                                decoration: BoxDecoration(color: p.accent, borderRadius: BorderRadius.circular(18)),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(Icons.fingerprint_rounded, color: p.onMint),
+                                    Icon(Icons.fingerprint_rounded, color: p.onAccent),
                                     const SizedBox(width: 8),
-                                    Text('Unlock', style: ts(16, 750, p.onMint)),
+                                    Text('Unlock', style: ts(16, 750, p.onAccent)),
                                   ],
                                 ),
                               ),

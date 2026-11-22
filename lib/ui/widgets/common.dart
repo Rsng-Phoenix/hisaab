@@ -2,11 +2,12 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
+import '../../theme/look.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import 'effects.dart';
 
 /// Shrinks a little under the finger and springs back. Wrap any tappable thing.
 class Pressable extends StatefulWidget {
@@ -39,14 +40,14 @@ class _PressableState extends State<Pressable> {
       onTap: widget.onTap == null
           ? null
           : () {
-              if (widget.haptic) HapticFeedback.selectionClick();
+              if (widget.haptic) Haptics.selectionClick();
               widget.onTap!();
             },
       onLongPress: widget.onLongPress == null
           ? null
           : () {
               _set(false);
-              HapticFeedback.mediumImpact();
+              Haptics.mediumImpact();
               widget.onLongPress!();
             },
       child: AnimatedScale(
@@ -87,7 +88,9 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
       _c.value = 1;
       return;
     }
-    final delay = Duration(milliseconds: 45 * widget.index.clamp(0, 10));
+    // Calm motion: everything appears together instead of one by one.
+    final calm = context.pal.look.motion == MotionLevel.calm;
+    final delay = calm ? Duration.zero : Duration(milliseconds: 45 * widget.index.clamp(0, 10));
     Future.delayed(delay, () {
       if (mounted) _c.forward();
     });
@@ -301,8 +304,8 @@ class SectionTitle extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(action!, style: ts(13, 700, p.mint)),
-                    Icon(Icons.chevron_right_rounded, size: 18, color: p.mint),
+                    Text(action!, style: ts(13, 700, p.accent)),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: p.accent),
                   ],
                 ),
               ),
@@ -338,7 +341,7 @@ class PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final accent = color ?? p.mint;
+    final accent = color ?? p.accent;
     return Pressable(
       onTap: onTap,
       child: AnimatedContainer(
@@ -406,7 +409,7 @@ class PrimaryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final enabled = onTap != null;
-    final c = color ?? p.mint;
+    final c = color ?? p.accent;
     return Pressable(
       onTap: onTap,
       child: AnimatedContainer(
@@ -424,10 +427,10 @@ class PrimaryButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (icon != null) ...[
-              Icon(icon, color: enabled ? p.onMint : p.textFaint, size: 20),
+              Icon(icon, color: enabled ? p.onAccent : p.textFaint, size: 20),
               const SizedBox(width: 8),
             ],
-            Text(label, style: ts(16, 750, enabled ? p.onMint : p.textFaint)),
+            Text(label, style: ts(16, 750, enabled ? p.onAccent : p.textFaint)),
           ],
         ),
       ),
@@ -496,7 +499,7 @@ class SegmentSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final c = colors?[index] ?? p.mint;
+    final c = colors?[index] ?? p.accent;
     return Container(
       height: height,
       padding: const EdgeInsets.all(4),
@@ -532,7 +535,7 @@ class SegmentSwitch extends StatelessWidget {
                           behavior: HitTestBehavior.opaque,
                           onTap: () {
                             if (i == index) return;
-                            HapticFeedback.selectionClick();
+                            Haptics.selectionClick();
                             onChanged(i);
                           },
                           child: Center(
@@ -544,7 +547,7 @@ class SegmentSwitch extends StatelessWidget {
                                   style: ts(
                                     14,
                                     700,
-                                    i == index ? (solidThumb ? p.text : (colors?[i] ?? p.mint)) : p.textDim,
+                                    i == index ? (solidThumb ? p.text : (colors?[i] ?? p.accent)) : p.textDim,
                                   ),
                                   child: Text(labels[i]),
                                 ),

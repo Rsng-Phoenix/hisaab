@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../data/people_models.dart';
@@ -10,6 +9,7 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import '../widgets/effects.dart';
 
 /// Shows an "Import ready" card when a Hisaab import file is waiting in the app's folder.
 /// Checks again whenever the app comes back to the front.
@@ -64,13 +64,13 @@ class _ImportBannerState extends State<ImportBanner> with WidgetsBindingObserver
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [p.mint.withValues(alpha: .20), p.sky.withValues(alpha: .10)]),
+                    gradient: LinearGradient(colors: [p.accent.withValues(alpha: .20), p.sky.withValues(alpha: .10)]),
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: p.mint.withValues(alpha: .45)),
+                    border: Border.all(color: p.accent.withValues(alpha: .45)),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.download_for_offline_rounded, color: p.mint),
+                      Icon(Icons.download_for_offline_rounded, color: p.accent),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
@@ -136,7 +136,7 @@ class _ImportSheetState extends State<_ImportSheet> {
             ? null
             : () async {
                 setState(() => _busy = true);
-                HapticFeedback.mediumImpact();
+                Haptics.mediumImpact();
                 final msg = await Importer.apply(s, f);
                 if (context.mounted) {
                   Navigator.pop(context);

@@ -20,6 +20,7 @@ import '../logic/period.dart';
 import '../logic/plan_math.dart';
 import '../logic/reminder_prefs.dart';
 import '../services/reminders.dart';
+import '../theme/look.dart';
 
 class PeriodTotals {
   const PeriodTotals({required this.income, required this.received, required this.spent, required this.moved});
@@ -71,6 +72,9 @@ class AppState extends ChangeNotifier {
 
   /// Bumped whenever an entry is saved, so widgets can play a "just changed" animation.
   int lastSavedTick = 0;
+
+  /// Good moments worth a small celebration (goal reached, month within budget). The shell shows them.
+  final celebration = ValueNotifier<String?>(null);
   String? lastSavedGid;
 
   Future<void> load() async {
@@ -99,6 +103,10 @@ class AppState extends ChangeNotifier {
     await store.writeKv({key: value});
     notifyListeners();
   }
+
+  /// Settings > Appearance: accent, background and effects.
+  Look get look => Look.decode(setting('look'));
+  Future<void> saveLook(Look l) => setSetting('look', l.encode());
 
   bool get lockOn => setting('sec.lock') == '1';
   int get lockAfterSeconds => int.tryParse(setting('sec.lockAfter') ?? '') ?? 60;
@@ -496,6 +504,7 @@ class AppState extends ChangeNotifier {
       ),
     );
     closes = await store.closes();
+    if (left >= 0) celebration.value = '$label closed within budget';
     notifyListeners();
   }
 
@@ -528,8 +537,13 @@ class AppState extends ChangeNotifier {
   }
 
   Future<Entry> add(Entry e) async {
+    final goal = e.kind == EntryKind.moved && e.link != null ? planById(e.link!) : null;
+    final before = goal != null && goal.isGoal ? goal.savedFrom(entries) : null;
     final saved = await store.add(e);
     entries = await store.currentEntries();
+    if (before != null && before < goal!.paise && goal.savedFrom(entries) >= goal.paise) {
+      celebration.value = 'Goal reached: ${goal.name}';
+    }
     lastSavedGid = saved.gid;
     lastSavedTick++;
     notifyListeners();

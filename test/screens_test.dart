@@ -16,6 +16,10 @@ import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/breakdown.dart';
 import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
+import 'package:hisaab/theme/look.dart';
+import 'package:hisaab/theme/palette.dart';
+import 'package:hisaab/ui/widgets/effects.dart';
+import 'package:hisaab/ui/widgets/fields.dart' show GlassSheet;
 
 final now = DateTime(2026, 11, 22, 19, 30);
 
@@ -660,6 +664,141 @@ void main() {
     await t.tap(find.text(page));
     await _settle(t);
   }
+
+  // Palettes: a few looks on Home, plus the Appearance page. Money stays green / red in all of them.
+  for (final l in const [
+    ('ocean_midnight', Look(accent: Accent.ocean, backdrop: Backdrop.midnight), 'dark'),
+    ('violet_amoled', Look(accent: Accent.violet, backdrop: Backdrop.amoled), 'dark'),
+    ('sunset_warm', Look(accent: Accent.sunset, backdrop: Backdrop.warm), 'dark'),
+    ('rose_light', Look(accent: Accent.rose), 'light'),
+  ]) {
+    testWidgets('look ${l.$1}', (t) async {
+      phone(t);
+      final s = await _seeded();
+      await s.saveLook(l.$2);
+      await s.saveProfile(s.profile.copyWith(themeMode: l.$3));
+      await t.pumpWidget(HisaabApp(state: s));
+      await _settle(t);
+      expect(t.element(find.byType(Scaffold).first).pal.accent, l.$3 == 'dark' ? l.$2.accent.dark : l.$2.accent.light);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/50_look_${l.$1}.png'));
+    });
+  }
+
+  testWidgets('appearance page: picking a colour changes the accent, not money colours', (t) async {
+    await openSettings(t, 'Appearance');
+    final s = AppScope.read(t.element(find.text('Colour')));
+    await t.tap(find.text('Violet'));
+    await _settle(t);
+    expect(s.look.accent, Accent.violet);
+    final p = t.element(find.text('Colour')).pal;
+    expect(p.accent, Accent.violet.dark);
+    expect(p.mint, Palette.dark.mint);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/51_appearance.png'));
+  });
+
+  testWidgets('effects: still glow settles (no loop), aurora keeps drawing, off removes it', (t) async {
+    phone(t);
+    final s = await _seeded();
+    await s.saveLook(const Look(glow: true, aurora: false));
+    await t.pumpWidget(HisaabApp(state: s));
+    await t.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 20),
+    );
+    final glow = find.byWidgetPredicate((w) => w is CustomPaint && w.painter.runtimeType.toString() == '_GlowPainter');
+    expect(glow, findsOneWidget);
+    expect(t.binding.hasScheduledFrame, isFalse); // nothing keeps redrawing
+    await s.saveLook(s.look.copyWith(aurora: true));
+    await t.pump(const Duration(milliseconds: 100));
+    await t.pump(const Duration(milliseconds: 100));
+    expect(t.binding.hasScheduledFrame, isTrue); // the aurora drifts
+    await s.saveLook(s.look.copyWith(aurora: false, glow: false));
+    await t.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 20),
+    );
+    expect(glow, findsNothing);
+    expect(t.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('effects: glass sheets follow the switch; motion Off and haptics Off are obeyed', (t) async {
+    phone(t);
+    final s = await _seeded();
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    await t.tap(find.byIcon(Icons.add_rounded));
+    await _settle(t);
+    expect(find.byType(GlassSheet), findsNothing); // the entry sheet has its own frame
+    Navigator.of(t.element(find.text('New entry'))).pop();
+    await _settle(t);
+    await t.tap(find.text('Spent').first);
+    await _settle(t);
+    expect(find.byType(GlassSheet), findsOneWidget);
+    Navigator.of(t.element(find.text('Where it went'))).pop();
+    await _settle(t);
+    await s.saveLook(s.look.copyWith(glass: false, motion: MotionLevel.off, haptics: false));
+    await _settle(t);
+    await t.tap(find.text('Spent').first);
+    await _settle(t);
+    expect(find.byType(GlassSheet), findsNothing);
+    expect(t.element(find.text('Where it went')).motion(300), Duration.zero);
+    var buzzes = 0;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') buzzes++;
+      return null;
+    });
+    await Haptics.selectionClick();
+    expect(buzzes, 0);
+    await s.saveLook(s.look.copyWith(haptics: true));
+    await t.pump();
+    await Haptics.selectionClick();
+    expect(buzzes, 1);
+  });
+
+  testWidgets('celebration: reaching a goal raises it once, and the shell shows it', (t) async {
+    phone(t);
+    final s = await _seeded();
+    await s.savePlanItem(
+      PlanItem(
+        id: 'g-phone',
+        type: PlanType.goal,
+        name: 'New phone',
+        icon: 'phone',
+        color: 0xFF5AB4FF,
+        paise: 100000,
+        nextDue: DateTime(2027, 3, 1),
+        createdAt: now,
+      ),
+    );
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    Entry save(int rupees) => Entry(
+      gid: newGid(),
+      kind: EntryKind.moved,
+      paise: rupees * 100,
+      title: 'Phone fund',
+      category: 'Goal',
+      method: 'UPI',
+      at: now,
+      createdAt: now,
+      link: 'g-phone',
+    );
+    await s.add(save(600));
+    await t.pump();
+    expect(find.textContaining('Goal reached'), findsNothing);
+    await s.add(save(400)); // crosses ₹1,000
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Goal reached: New phone'), findsOneWidget);
+    await _settle(t);
+    await s.add(save(100)); // already reached: no second celebration
+    await t.pump();
+    expect(s.celebration.value, isNull);
+    await _settle(t);
+    await _settle(t);
+  });
 
   testWidgets('reminders page: settings change what gets booked', (t) async {
     await openSettings(t, 'Reminders');

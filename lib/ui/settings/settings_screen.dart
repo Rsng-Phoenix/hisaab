@@ -7,6 +7,7 @@ import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/brand.dart';
+import 'appearance_page.dart';
 import 'data_page.dart';
 import 'reminders_page.dart';
 import 'security_page.dart';
@@ -14,7 +15,7 @@ import 'upi_page.dart';
 import '../widgets/common.dart';
 
 /// Shown in Settings and About. Kept equal to pubspec.yaml by a test (test/version_test.dart).
-const appVersion = '1.12.0';
+const appVersion = '1.13.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -28,14 +29,14 @@ class SettingsScreen extends StatelessWidget {
     final groups = <_Group>[
       _Group(
         Icons.person_rounded,
-        p.mint,
+        p.accent,
         'Profile & income',
         '${rupees(prof.monthlyPaise)} a month · salary on day ${prof.salaryDay}',
         const _ProfilePage(),
       ),
       _Group(
         Icons.qr_code_2_rounded,
-        p.mint,
+        p.accent,
         'Payments & UPI',
         state.upiIds.isEmpty ? 'Add your UPI IDs for one-tap QR' : '${state.upiIds.length} UPI IDs · QR',
         const UpiPage(),
@@ -55,7 +56,13 @@ class SettingsScreen extends StatelessWidget {
         const SecurityPage(),
       ),
       _Group(Icons.cloud_rounded, p.sky, 'Data & backup', 'Backup, restore, export, start fresh', const DataPage()),
-      _Group(Icons.palette_rounded, p.violet, 'Appearance', _themeLabel(prof.themeMode), const _AppearancePage()),
+      _Group(
+        Icons.palette_rounded,
+        p.violet,
+        'Appearance',
+        '${_themeLabel(prof.themeMode)} · ${state.look.accent.label} · ${state.look.backdrop.label}',
+        const AppearancePage(),
+      ),
       _Group(Icons.info_rounded, p.textDim, 'About', 'Hisaab $appVersion', const _AboutPage()),
     ];
     return Scaffold(
@@ -73,10 +80,10 @@ class SettingsScreen extends StatelessWidget {
                       width: 56,
                       height: 56,
                       alignment: Alignment.center,
-                      decoration: BoxDecoration(shape: BoxShape.circle, color: p.mintSoft),
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: p.accentSoft),
                       child: Text(
                         prof.name.trim().isEmpty ? '?' : prof.name.trim().characters.first.toUpperCase(),
-                        style: ts(24, 800, p.mint),
+                        style: ts(24, 800, p.accent),
                       ),
                     ),
                   ),
@@ -227,7 +234,7 @@ class _ProfilePageState extends State<_ProfilePage> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,9}(\.\d{0,2})?'))],
           style: ts(16, 600, p.text),
-          decoration: InputDecoration(prefixText: '₹ ', prefixStyle: ts(16, 700, p.mint)),
+          decoration: InputDecoration(prefixText: '₹ ', prefixStyle: ts(16, 700, p.accent)),
         ),
         const SizedBox(height: 18),
         Text('Salary arrives on day', style: ts(13, 700, p.textDim)),
@@ -284,62 +291,13 @@ class _DaySelectorState extends State<DaySelector> {
                 duration: context.motion(200),
                 width: 46,
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: on ? p.mint : p.surface2, borderRadius: BorderRadius.circular(14)),
-                child: Text('$d', style: ts(16, 750, on ? p.onMint : p.text)),
+                decoration: BoxDecoration(color: on ? p.accent : p.surface2, borderRadius: BorderRadius.circular(14)),
+                child: Text('$d', style: ts(16, 750, on ? p.onAccent : p.text)),
               ),
             ),
           );
         },
       ),
-    );
-  }
-}
-
-class _AppearancePage extends StatelessWidget {
-  const _AppearancePage();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final p = context.pal;
-    Widget option(String id, String label, IconData icon) {
-      final on = state.profile.themeMode == id;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Pressable(
-          onTap: () => state.saveProfile(state.profile.copyWith(themeMode: id)),
-          child: AnimatedContainer(
-            duration: context.motion(220),
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: on ? p.mint.withValues(alpha: .12) : p.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: on ? p.mint : p.line),
-            ),
-            child: Row(
-              children: [
-                Icon(icon, color: on ? p.mint : p.textDim),
-                const SizedBox(width: 14),
-                Expanded(child: Text(label, style: ts(15, 700, p.text))),
-                AnimatedOpacity(
-                  opacity: on ? 1 : 0,
-                  duration: context.motion(200),
-                  child: Icon(Icons.check_circle_rounded, color: p.mint),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return _SubPage(
-      title: 'Appearance',
-      children: [
-        option('system', 'Follow my phone', Icons.brightness_auto_rounded),
-        option('dark', 'Dark', Icons.dark_mode_rounded),
-        option('light', 'Light', Icons.light_mode_rounded),
-      ],
     );
   }
 }

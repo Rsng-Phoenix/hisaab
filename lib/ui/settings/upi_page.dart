@@ -42,7 +42,7 @@ class UpiPage extends StatelessWidget {
                     padding: const EdgeInsets.all(14),
                     child: Row(
                       children: [
-                        IconBubble(icon: Icons.account_balance_wallet_rounded, color: p.mint),
+                        IconBubble(icon: Icons.account_balance_wallet_rounded, color: p.accent),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Column(
@@ -63,10 +63,10 @@ class UpiPage extends StatelessWidget {
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                       decoration: BoxDecoration(
-                                        color: p.mint.withValues(alpha: .14),
+                                        color: p.accent.withValues(alpha: .14),
                                         borderRadius: BorderRadius.circular(8),
                                       ),
-                                      child: Text('default', style: ts(11, 700, p.mint)),
+                                      child: Text('default', style: ts(11, 700, p.accent)),
                                     ),
                                   ],
                                 ],

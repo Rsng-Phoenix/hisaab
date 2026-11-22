@@ -218,6 +218,7 @@ void main() {
       expect(s.periodToClose, oct);
       final left = s.picture(oct).left;
       await s.closePeriod(oct, 'carry');
+      expect(s.celebration.value, 'Oct closed within budget'); // finished with money left: celebrate
       expect(s.isClosed(oct), isTrue);
       expect(s.periodToClose, isNull);
       final carried = s.entries.firstWhere((e) => e.category == 'Carried over');

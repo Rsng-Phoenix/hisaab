@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/categories.dart';
@@ -16,6 +15,7 @@ import '../widgets/fields.dart';
 import 'avatar.dart';
 import 'people_editors.dart';
 import 'split_editor.dart';
+import '../widgets/effects.dart';
 
 enum DealMode { expense, lend, borrow, settle }
 
@@ -175,10 +175,10 @@ class _DealSheetState extends State<_DealSheet> {
     final s = AppScope.read(context);
     final d = _build(s);
     if (d == null) {
-      HapticFeedback.heavyImpact();
+      Haptics.heavyImpact();
       return;
     }
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     final saved = widget.editing == null ? await s.addDeal(d) : await s.reviseDeal(d);
     if (mounted) Navigator.pop(context, saved);
   }
@@ -288,7 +288,7 @@ class _DealSheetState extends State<_DealSheet> {
               _mode == DealMode.lend
                   ? '${s.nameOf(_person!)} will owe you ${rupees(_paise)} more.'
                   : 'You will owe ${s.nameOf(_person!)} ${rupees(_paise)} more.',
-              style: ts(13, 650, p.mint),
+              style: ts(13, 650, p.accent),
             ),
           ],
         ],
@@ -334,7 +334,7 @@ class _DealSheetState extends State<_DealSheet> {
                 child: Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: p.surface2, shape: BoxShape.circle),
-                  child: Icon(Icons.arrow_forward_rounded, color: p.mint),
+                  child: Icon(Icons.arrow_forward_rounded, color: p.accent),
                 ),
               ),
               Expanded(child: side(_to)),

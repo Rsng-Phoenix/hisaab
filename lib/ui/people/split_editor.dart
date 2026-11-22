@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../data/people_models.dart';
@@ -13,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/fields.dart';
 import 'avatar.dart';
 import 'people_editors.dart';
+import '../widgets/effects.dart';
 
 /// Opens the split setup for an amount. Returns null if dismissed; a config with no people clears the split.
 Future<SplitConfig?> showSplitSheet(BuildContext context, {required int total, SplitConfig? initial}) =>
@@ -73,7 +73,7 @@ class SplitEditor extends StatelessWidget {
     final payers = <String>{me, ...c.people}.toList();
 
     void toggle(String id) {
-      HapticFeedback.selectionClick();
+      Haptics.selectionClick();
       final list = [...c.people];
       list.contains(id) ? list.remove(id) : list.add(id);
       var payer = c.payer;
@@ -284,7 +284,7 @@ class _PersonRowState extends State<_PersonRow> {
             child: Text(
               rupees(widget.amount),
               textAlign: TextAlign.end,
-              style: ts(14, 750, widget.id == me ? p.mint : p.text, tabular: true),
+              style: ts(14, 750, widget.id == me ? p.accent : p.text, tabular: true),
             ),
           ),
         ],
@@ -326,7 +326,7 @@ class _Summary extends StatelessWidget {
         );
       });
       msg = lines.isEmpty ? 'Nobody owes anything on this one.' : lines.join('\n');
-      color = p.mint;
+      color = p.accent;
     }
     return AnimatedContainer(
       duration: context.motion(220),

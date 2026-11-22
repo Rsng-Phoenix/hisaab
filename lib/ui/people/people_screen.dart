@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../data/people_models.dart';
@@ -17,6 +16,7 @@ import 'deal_sheet.dart';
 import 'group_screen.dart';
 import 'people_editors.dart';
 import 'person_screen.dart';
+import '../widgets/effects.dart';
 
 /// People: everyone you have money with, and your groups.
 class PeopleScreen extends StatefulWidget {
@@ -52,14 +52,14 @@ class _PeopleScreenState extends State<PeopleScreen> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                     decoration: BoxDecoration(
-                      color: p.mint.withValues(alpha: .14),
+                      color: p.accent.withValues(alpha: .14),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       children: [
-                        Icon(Icons.call_split_rounded, size: 18, color: p.mint),
+                        Icon(Icons.call_split_rounded, size: 18, color: p.accent),
                         const SizedBox(width: 6),
-                        Text('Split', style: ts(13.5, 750, p.mint)),
+                        Text('Split', style: ts(13.5, 750, p.accent)),
                       ],
                     ),
                   ),
@@ -276,7 +276,7 @@ class _GroupList extends StatelessWidget {
           child: AddButton(
             label: 'New group',
             onTap: () async {
-              HapticFeedback.selectionClick();
+              Haptics.selectionClick();
               await showGroupEditor(context);
             },
           ),

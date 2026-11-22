@@ -82,7 +82,7 @@ class _HisaabLogoState extends State<HisaabLogo> with SingleTickerProviderStateM
       animation: _c,
       builder: (_, _) => CustomPaint(
         size: Size(widget.size * (widget.tile ? .5 : 1), widget.size * (widget.tile ? .3 : .56)),
-        painter: HisaabMarkPainter(color: widget.tile ? p.mint : p.mint, settle: _c.value),
+        painter: HisaabMarkPainter(color: p.accent, settle: _c.value),
       ),
     );
     if (!widget.tile) return mark;
@@ -97,8 +97,8 @@ class _HisaabLogoState extends State<HisaabLogo> with SingleTickerProviderStateM
           end: Alignment.bottomRight,
           colors: [Color(0xFF1A1F27), Color(0xFF0B0D11)],
         ),
-        border: Border.all(color: p.mint.withValues(alpha: .18)),
-        boxShadow: [BoxShadow(color: p.mint.withValues(alpha: .18), blurRadius: widget.size * .4, spreadRadius: -6)],
+        border: Border.all(color: p.accent.withValues(alpha: .18)),
+        boxShadow: [BoxShadow(color: p.accent.withValues(alpha: .18), blurRadius: widget.size * .4, spreadRadius: -6)],
       ),
       child: mark,
     );
@@ -168,7 +168,7 @@ class _BlackWolfSignatureState extends State<BlackWolfSignature> {
             children: [
               line(),
               const SizedBox(width: 10),
-              CustomPaint(size: const Size(12, 12), painter: WolfMarkPainter(p.mint)),
+              CustomPaint(size: const Size(12, 12), painter: WolfMarkPainter(p.accent)),
               const SizedBox(width: 8),
               Text('BlackWolf', style: ts(11, 600, p.textDim, spacing: 1.6)),
               const SizedBox(width: 10),

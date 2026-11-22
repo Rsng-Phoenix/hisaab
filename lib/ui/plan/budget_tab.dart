@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/categories.dart';
 import '../../data/models.dart';
@@ -13,6 +12,7 @@ import '../../theme/theme.dart';
 import '../breakdown/breakdown_view.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import '../widgets/effects.dart';
 
 /// The monthly plan: money in -> bills & set-asides -> savings -> free to spend -> per day.
 class BudgetTab extends StatefulWidget {
@@ -140,7 +140,7 @@ class _BudgetTabState extends State<BudgetTab> {
                     onChanged: room == 0
                         ? null
                         : (v) {
-                            HapticFeedback.selectionClick();
+                            Haptics.selectionClick();
                             setState(() => _dragSave = v);
                           },
                     onChangeEnd: (v) async {

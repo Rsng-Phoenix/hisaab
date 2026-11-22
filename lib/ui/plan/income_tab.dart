@@ -61,7 +61,7 @@ class IncomeTab extends StatelessWidget {
               children: [
                 Text('In hand each month', style: ts(13, 650, p.textDim)),
                 CountUpMoney(s.profile.monthlyPaise, style: ts(30, 800, p.text, tabular: true)),
-                Text('Arrives on day ${s.profile.salaryDay}', style: ts(12.5, 600, p.mint)),
+                Text('Arrives on day ${s.profile.salaryDay}', style: ts(12.5, 600, p.accent)),
               ],
             ),
           ),

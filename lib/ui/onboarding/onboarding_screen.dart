@@ -10,6 +10,7 @@ import '../settings/data_page.dart' show restoreFromFile;
 import '../settings/settings_screen.dart' show DaySelector;
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
+import '../widgets/effects.dart';
 
 /// First run: welcome, name, monthly money + salary day. Three short pages.
 class OnboardingScreen extends StatefulWidget {
@@ -44,7 +45,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _finish() async {
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     final state = AppScope.read(context);
     await state.saveProfile(
       state.profile.copyWith(
@@ -79,7 +80,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         height: 4,
                         margin: const EdgeInsets.symmetric(horizontal: 3),
                         decoration: BoxDecoration(
-                          color: i <= _page ? p.mint : p.surface2,
+                          color: i <= _page ? p.accent : p.surface2,
                           borderRadius: BorderRadius.circular(4),
                         ),
                       ),
@@ -138,7 +139,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,9}(\.\d{0,2})?'))],
                         style: ts(24, 800, p.text, tabular: true),
-                        decoration: InputDecoration(hintText: '0', prefixText: '₹ ', prefixStyle: ts(24, 800, p.mint)),
+                        decoration: InputDecoration(
+                          hintText: '0',
+                          prefixText: '₹ ',
+                          prefixStyle: ts(24, 800, p.accent),
+                        ),
                       ),
                       const SizedBox(height: 24),
                       Text('It arrives on day', style: ts(14, 700, p.textDim)),
@@ -164,7 +169,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             if (_page == 0) ...[
               TextButton(
                 onPressed: () => restoreFromFile(context),
-                child: Text('Have a backup? Restore it', style: ts(14, 700, p.mint)),
+                child: Text('Have a backup? Restore it', style: ts(14, 700, p.accent)),
               ),
               const Padding(padding: EdgeInsets.only(bottom: 16), child: BlackWolfSignature()),
             ],

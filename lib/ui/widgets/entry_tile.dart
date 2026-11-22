@@ -49,7 +49,7 @@ class EntryTile extends StatelessWidget {
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: highlight ? p.mint.withValues(alpha: .10) : Colors.transparent,
+          color: highlight ? p.accent.withValues(alpha: .10) : Colors.transparent,
           borderRadius: BorderRadius.circular(18),
         ),
         child: Opacity(

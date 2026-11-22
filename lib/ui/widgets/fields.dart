@@ -1,4 +1,6 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import '../../data/money.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import 'common.dart';
+import 'effects.dart';
 
 /// Rupee amount input (digits + up to 2 decimals).
 class MoneyField extends StatelessWidget {
@@ -39,7 +42,7 @@ class MoneyField extends StatelessWidget {
         // A prefix widget (not prefixText) so the ₹ shows even before the field is tapped.
         prefixIcon: Padding(
           padding: const EdgeInsets.only(left: 14, right: 6),
-          child: Text('₹', style: ts(big ? 22 : 16, 800, p.mint)),
+          child: Text('₹', style: ts(big ? 22 : 16, 800, p.accent)),
         ),
         prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
         suffixIcon: !gst
@@ -50,11 +53,11 @@ class MoneyField extends StatelessWidget {
                   onPressed: () {
                     final v = parsePaise(controller.text);
                     if (v <= 0) return;
-                    HapticFeedback.selectionClick();
+                    Haptics.selectionClick();
                     controller.text = paiseToTyped((v * 118 / 100).round());
                     onChanged?.call(controller.text);
                   },
-                  child: Text('+18% GST', style: ts(12.5, 750, p.mint)),
+                  child: Text('+18% GST', style: ts(12.5, 750, p.accent)),
                 ),
               ),
       ),
@@ -102,7 +105,7 @@ class SwitchRow extends StatelessWidget {
                 ],
               ),
             ),
-            Switch(value: value, onChanged: onChanged, activeThumbColor: p.onMint, activeTrackColor: p.mint),
+            Switch(value: value, onChanged: onChanged, activeThumbColor: p.onAccent, activeTrackColor: p.accent),
           ],
         ),
       ),
@@ -189,14 +192,42 @@ Future<T?> showAppSheet<T>(BuildContext context, Widget child) => showModalBotto
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
-  backgroundColor: context.pal.surface,
+  // Glass: the sheet is frosted and lets a hint of the screen behind show through.
+  backgroundColor: context.pal.look.glass ? Colors.transparent : context.pal.surface,
   sheetAnimationStyle: AnimationStyle(
     duration: context.motion(400),
     curve: Curves.easeOutCubic,
     reverseDuration: context.motion(240),
   ),
-  builder: (_) => child,
+  builder: (ctx) => ctx.pal.look.glass ? GlassSheet(child: child) : child,
 );
+
+/// Frosted sheet background (Appearance > Glass).
+class GlassSheet extends StatelessWidget {
+  const GlassSheet({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: p.surface.withValues(alpha: dark ? .86 : .90),
+            border: Border(
+              top: BorderSide(color: Colors.white.withValues(alpha: dark ? .07 : .6)),
+            ),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}
 
 Future<bool> confirm(BuildContext context, String title, String body, {String yes = 'Yes', bool danger = false}) async {
   final p = context.pal;
@@ -211,7 +242,7 @@ Future<bool> confirm(BuildContext context, String title, String body, {String ye
           onPressed: () => Navigator.pop(c, true),
           child: Text(
             yes,
-            style: TextStyle(color: danger ? p.coral : p.mint, fontWeight: FontWeight.w700),
+            style: TextStyle(color: danger ? p.coral : p.accent, fontWeight: FontWeight.w700),
           ),
         ),
       ],

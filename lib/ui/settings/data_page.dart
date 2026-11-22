@@ -183,7 +183,7 @@ class _DataPageState extends State<DataPage> {
           padding: const EdgeInsets.all(14),
           child: Row(
             children: [
-              IconBubble(icon: icon, color: c ?? p.mint),
+              IconBubble(icon: icon, color: c ?? p.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -311,7 +311,7 @@ class _DataPageState extends State<DataPage> {
             'Import from CSV',
             'Adds rows from a filled sample or an export. Rows already in Hisaab are skipped.',
             () => _run(() => _importCsv(context)),
-            c: p.mint,
+            c: p.accent,
           ),
           const SizedBox(height: 14),
           const SectionTitle('Start fresh'),

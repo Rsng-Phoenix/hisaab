@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
@@ -9,6 +8,7 @@ import 'budget_tab.dart';
 import 'goals_tab.dart';
 import 'income_tab.dart';
 import 'upcoming_tab.dart';
+import '../widgets/effects.dart';
 
 /// Plan: Upcoming payments · Budget (monthly plan) · Goals · Income.
 class PlanScreen extends StatefulWidget {
@@ -25,7 +25,7 @@ class _PlanScreenState extends State<PlanScreen> {
 
   void _go(int i) {
     if (i == _tab) return;
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     setState(() {
       _dir = i > _tab ? 1 : -1;
       _tab = i;

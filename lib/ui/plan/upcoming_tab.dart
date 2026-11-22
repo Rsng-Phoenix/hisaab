@@ -202,15 +202,15 @@ class AddButton extends StatelessWidget {
         height: 56,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: p.mint.withValues(alpha: .5), width: 1.4),
-          color: p.mint.withValues(alpha: .06),
+          border: Border.all(color: p.accent.withValues(alpha: .5), width: 1.4),
+          color: p.accent.withValues(alpha: .06),
         ),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.add_rounded, color: p.mint),
+            Icon(Icons.add_rounded, color: p.accent),
             const SizedBox(width: 8),
-            Text(label, style: ts(15, 750, p.mint)),
+            Text(label, style: ts(15, 750, p.accent)),
           ],
         ),
       ),

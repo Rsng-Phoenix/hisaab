@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/categories.dart';
@@ -16,6 +15,7 @@ import '../widgets/common.dart';
 import '../people/split_editor.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/fields.dart' show fixedSheetHeight;
+import '../widgets/effects.dart';
 
 /// Opens the add / edit sheet. Returns the saved entry, or null if dismissed.
 /// [preset] pre-fills a new entry (e.g. "Add money" to a goal) without editing anything.
@@ -103,7 +103,7 @@ class _EntrySheetState extends State<EntrySheet> {
   int get _paise => parsePaise(_typed);
 
   void _key(String k) {
-    HapticFeedback.selectionClick();
+    Haptics.selectionClick();
     setState(() {
       if (k == '⌫') {
         if (_typed.isNotEmpty) _typed = _typed.substring(0, _typed.length - 1);
@@ -144,7 +144,7 @@ class _EntrySheetState extends State<EntrySheet> {
 
   Future<void> _save() async {
     if (_paise <= 0) {
-      HapticFeedback.heavyImpact();
+      Haptics.heavyImpact();
       setState(() => _shake++);
       return;
     }
@@ -163,7 +163,7 @@ class _EntrySheetState extends State<EntrySheet> {
         at: _at ?? state.now(),
         note: _note,
       );
-      HapticFeedback.mediumImpact();
+      Haptics.mediumImpact();
       if (!mounted) return;
       toast(context, '${rupees(_paise)} to get reimbursed · see People');
       Navigator.pop(context);
@@ -181,11 +181,11 @@ class _EntrySheetState extends State<EntrySheet> {
       );
       if (deal == null) {
         setState(() => _saving = false);
-        HapticFeedback.heavyImpact();
+        Haptics.heavyImpact();
         return;
       }
       final saved = await state.addDeal(deal);
-      HapticFeedback.mediumImpact();
+      Haptics.mediumImpact();
       if (!mounted) return;
       final mine = state.entryForDeal(saved.gid);
       if (mine == null) {
@@ -234,7 +234,7 @@ class _EntrySheetState extends State<EntrySheet> {
       }
       saved = await state.revise(next);
     }
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     if (mounted) Navigator.pop(context, saved);
   }
 
@@ -269,7 +269,7 @@ class _EntrySheetState extends State<EntrySheet> {
                       IconBubble(icon: planIcon(i.icon), color: Color(i.color), size: 38),
                       const SizedBox(width: 12),
                       Expanded(child: Text(i.name, style: ts(15, 650, p.text))),
-                      if (i.id == _link) Icon(Icons.check_circle_rounded, color: p.mint),
+                      if (i.id == _link) Icon(Icons.check_circle_rounded, color: p.accent),
                     ],
                   ),
                 ),
@@ -462,7 +462,7 @@ class _EntrySheetState extends State<EntrySheet> {
               _MoreOption(
                 label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
                 icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
-                color: linked == null ? p.mint : Color(linked.color),
+                color: linked == null ? p.accent : Color(linked.color),
                 on: linked != null,
                 onTap: () => run(_pickLink),
               ),
@@ -1008,14 +1008,14 @@ class _MethodPicker extends StatelessWidget {
               onTap: () => Navigator.pop(context, m.name),
               child: Container(
                 decoration: BoxDecoration(
-                  color: on ? p.mint.withValues(alpha: .14) : p.surface2,
+                  color: on ? p.accent.withValues(alpha: .14) : p.surface2,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: on ? p.mint.withValues(alpha: .7) : Colors.transparent),
+                  border: Border.all(color: on ? p.accent.withValues(alpha: .7) : Colors.transparent),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(m.icon, color: on ? p.mint : p.textDim),
+                    Icon(m.icon, color: on ? p.accent : p.textDim),
                     const SizedBox(height: 6),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),

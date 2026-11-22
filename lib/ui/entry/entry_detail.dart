@@ -362,7 +362,7 @@ class _History extends StatelessWidget {
                         width: 10,
                         height: 10,
                         margin: const EdgeInsets.only(top: 4),
-                        decoration: BoxDecoration(color: i == h.length - 1 ? p.mint : p.line, shape: BoxShape.circle),
+                        decoration: BoxDecoration(color: i == h.length - 1 ? p.accent : p.line, shape: BoxShape.circle),
                       ),
                       if (i > 0) Container(width: 2, height: 34.0 + 16 * (changes.length - 1), color: p.line),
                     ],

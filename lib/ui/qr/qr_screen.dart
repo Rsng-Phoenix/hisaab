@@ -14,6 +14,7 @@ import '../people/share.dart' show shareCapture;
 import '../settings/upi_page.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import '../widgets/effects.dart';
 
 /// "Scan to pay me": your payment apps first; tap one to see its QR codes, one per bank account.
 /// The note starts empty, so nothing is sent that you didn't type.
@@ -75,7 +76,7 @@ class _QrScreenState extends State<QrScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               EmptyState(
-                icon: IconBubble(icon: Icons.qr_code_2_rounded, color: p.mint, size: 64),
+                icon: IconBubble(icon: Icons.qr_code_2_rounded, color: p.accent, size: 64),
                 title: 'Add your UPI ID first',
                 body:
                     'Add the UPI IDs from PhonePe, GPay, POP or Amazon Pay once. Then anyone can scan and pay you here.',
@@ -186,13 +187,13 @@ class _AppTile extends StatelessWidget {
         duration: context.motion(200),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? p.mint.withValues(alpha: .14) : p.surface2,
+          color: selected ? p.accent.withValues(alpha: .14) : p.surface2,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? p.mint.withValues(alpha: .7) : Colors.transparent, width: 1.2),
+          border: Border.all(color: selected ? p.accent.withValues(alpha: .7) : Colors.transparent, width: 1.2),
         ),
         child: Row(
           children: [
-            IconBubble(icon: methodNamed(app).icon, color: selected ? p.mint : p.sky, size: 36),
+            IconBubble(icon: methodNamed(app).icon, color: selected ? p.accent : p.sky, size: 36),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -284,7 +285,7 @@ class _QrCardState extends State<_QrCard> {
             TextButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: id.vpa));
-                HapticFeedback.selectionClick();
+                Haptics.selectionClick();
                 toast(context, 'UPI ID copied');
               },
               icon: Icon(Icons.copy_rounded, size: 16, color: p.textDim),

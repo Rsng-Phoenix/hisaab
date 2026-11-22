@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/models.dart';
 import '../data/money.dart';
@@ -21,6 +20,7 @@ import 'home/home_screen.dart';
 import 'people/people_screen.dart';
 import 'plan/plan_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/effects.dart';
 
 /// Main frame: four tabs and the big + in the middle of a floating glass bar.
 class Shell extends StatefulWidget {
@@ -36,6 +36,9 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     ..value = 1;
 
   final _quick = const QuickActions();
+
+  /// Kept from initState so dispose never has to look up the tree.
+  late final ValueNotifier<String?> _celebrations;
 
   @override
   void initState() {
@@ -55,6 +58,16 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       final a = await NativeBridge.takeLaunchAction();
       if (a != null) _launch(a);
     });
+    _celebrations = AppScope.read(context).celebration..addListener(_celebrate);
+  }
+
+  /// Goal reached / month within budget: a small burst plus a line saying why.
+  void _celebrate() {
+    final msg = _celebrations.value;
+    if (msg == null || !mounted) return;
+    _celebrations.value = null;
+    celebrate(context);
+    toast(context, msg);
   }
 
   void _launch(String action) {
@@ -73,6 +86,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _fade.dispose();
+    _celebrations.removeListener(_celebrate);
     super.dispose();
   }
 
@@ -84,7 +98,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   }
 
   Future<void> _add() async {
-    HapticFeedback.lightImpact();
+    Haptics.lightImpact();
     final state = AppScope.read(context);
     final saved = await showEntrySheet(context);
     if (saved == null || !mounted) return;
@@ -118,7 +132,10 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           opacity: .2 + .8 * a.value,
           child: Transform.scale(scale: .985 + .015 * a.value, child: child),
         ),
-        child: IndexedStack(index: _tab, children: pages),
+        // Glow (and aurora) behind every main tab.
+        child: AmbientBackground(
+          child: IndexedStack(index: _tab, children: pages),
+        ),
       ),
       bottomNavigationBar: _GlassNav(tab: _tab, onTab: _go, onAdd: _add, onAddLong: () => showUpiQr(context)),
     );
@@ -200,6 +217,8 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
           child: ClipRRect(
             borderRadius: BorderRadius.circular(28),
             child: BackdropFilter(
+              // Glass off: no blur, and the bar below is drawn solid.
+              enabled: p.look.glass,
               filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -208,8 +227,8 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      p.surface2.withValues(alpha: dark ? .72 : .80),
-                      p.surface.withValues(alpha: dark ? .62 : .72),
+                      p.surface2.withValues(alpha: p.look.glass ? (dark ? .72 : .80) : 1),
+                      p.surface.withValues(alpha: p.look.glass ? (dark ? .62 : .72) : 1),
                     ],
                   ),
                   border: Border.all(color: Colors.white.withValues(alpha: dark ? .08 : .55)),
@@ -292,10 +311,10 @@ class _GlassPill extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [p.mint.withValues(alpha: .26), p.mint.withValues(alpha: .08)],
+          colors: [p.accent.withValues(alpha: .26), p.accent.withValues(alpha: .08)],
         ),
-        border: Border.all(color: p.mint.withValues(alpha: .35)),
-        boxShadow: [BoxShadow(color: p.mint.withValues(alpha: .18), blurRadius: 18)],
+        border: Border.all(color: p.accent.withValues(alpha: .35)),
+        boxShadow: [BoxShadow(color: p.accent.withValues(alpha: .18), blurRadius: 18)],
       ),
       child: Align(
         alignment: Alignment.topCenter,
@@ -330,12 +349,12 @@ class _AddButton extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [p.mint, Color.lerp(p.mint, p.sky, .45)!],
+            colors: [p.accent, Color.lerp(p.accent, p.sky, .45)!],
           ),
           borderRadius: BorderRadius.circular(18),
-          boxShadow: [BoxShadow(color: p.mint.withValues(alpha: .4), blurRadius: 16, offset: const Offset(0, 4))],
+          boxShadow: [BoxShadow(color: p.accent.withValues(alpha: .4), blurRadius: 16, offset: const Offset(0, 4))],
         ),
-        child: Icon(Icons.add_rounded, color: p.onMint, size: 30, semanticLabel: 'Add entry'),
+        child: Icon(Icons.add_rounded, color: p.onAccent, size: 30, semanticLabel: 'Add entry'),
       ),
     );
   }
@@ -372,7 +391,7 @@ class _NavItem extends StatelessWidget {
               },
               child: AnimatedSwitcher(
                 duration: context.motion(220),
-                child: Icon(icon, key: ValueKey(on), size: 23, color: on ? p.mint : p.textDim),
+                child: Icon(icon, key: ValueKey(on), size: 23, color: on ? p.accent : p.textDim),
               ),
             ),
             const SizedBox(height: 4),

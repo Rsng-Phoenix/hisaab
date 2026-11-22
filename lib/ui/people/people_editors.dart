@@ -12,6 +12,7 @@ import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 import 'avatar.dart';
+import '../widgets/effects.dart';
 
 /// Person photos are kept small: enough to recognise a face in a round avatar, ~20 KB each.
 const _photoPx = 320.0;
@@ -115,7 +116,7 @@ class _PersonEditorState extends State<_PersonEditor> {
         onTap: !valid
             ? null
             : () async {
-                HapticFeedback.mediumImpact();
+                Haptics.mediumImpact();
                 final base = widget.person;
                 final x = Person(
                   id: base?.id ?? newGid(),
@@ -160,10 +161,10 @@ class _PersonEditorState extends State<_PersonEditor> {
                       height: 24,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: p.mint,
+                        color: p.accent,
                         border: Border.all(color: p.surface, width: 2),
                       ),
-                      child: Icon(Icons.photo_camera_rounded, size: 13, color: p.onMint),
+                      child: Icon(Icons.photo_camera_rounded, size: 13, color: p.onAccent),
                     ),
                   ),
                 ],
@@ -361,9 +362,9 @@ class PeoplePicker extends StatelessWidget {
               duration: context.motion(200),
               padding: const EdgeInsets.fromLTRB(5, 5, 12, 5),
               decoration: BoxDecoration(
-                color: selected.contains(id) ? p.mint.withValues(alpha: .14) : p.surface2,
+                color: selected.contains(id) ? p.accent.withValues(alpha: .14) : p.surface2,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: selected.contains(id) ? p.mint : Colors.transparent, width: 1.3),
+                border: Border.all(color: selected.contains(id) ? p.accent : Colors.transparent, width: 1.3),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -373,7 +374,7 @@ class PeoplePicker extends StatelessWidget {
                   Text(s.nameOf(id), style: ts(13.5, 700, p.text)),
                   if (selected.contains(id)) ...[
                     const SizedBox(width: 4),
-                    Icon(Icons.check_rounded, size: 16, color: p.mint),
+                    Icon(Icons.check_rounded, size: 16, color: p.accent),
                   ],
                 ],
               ),
@@ -388,14 +389,14 @@ class PeoplePicker extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: p.mint.withValues(alpha: .5)),
+              border: Border.all(color: p.accent.withValues(alpha: .5)),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.person_add_alt_1_rounded, size: 17, color: p.mint),
+                Icon(Icons.person_add_alt_1_rounded, size: 17, color: p.accent),
                 const SizedBox(width: 6),
-                Text('New person', style: ts(13.5, 700, p.mint)),
+                Text('New person', style: ts(13.5, 700, p.accent)),
               ],
             ),
           ),

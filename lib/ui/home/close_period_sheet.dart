@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../logic/period.dart';
@@ -9,6 +8,7 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import '../widgets/effects.dart';
 
 /// Recap of a finished period + "start fresh": choose what happens to the money left over.
 Future<void> showClosePeriod(BuildContext context, Period p) => showAppSheet(context, _CloseSheet(period: p));
@@ -60,13 +60,13 @@ class _CloseSheetState extends State<_CloseSheet> {
             duration: context.motion(200),
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: on ? p.mint.withValues(alpha: .10) : p.surface2,
+              color: on ? p.accent.withValues(alpha: .10) : p.surface2,
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: on ? p.mint : Colors.transparent, width: 1.3),
+              border: Border.all(color: on ? p.accent : Colors.transparent, width: 1.3),
             ),
             child: Row(
               children: [
-                Icon(icon, color: on ? p.mint : p.textDim),
+                Icon(icon, color: on ? p.accent : p.textDim),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -90,7 +90,7 @@ class _CloseSheetState extends State<_CloseSheet> {
         label: 'Close & start fresh',
         icon: Icons.lock_rounded,
         onTap: () async {
-          HapticFeedback.mediumImpact();
+          Haptics.mediumImpact();
           await s.closePeriod(widget.period, _action);
           if (context.mounted) {
             Navigator.pop(context);

@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'look.dart';
 import 'palette.dart';
 
 const kFont = 'Manrope';
@@ -20,15 +21,16 @@ TextStyle ts(double size, int weight, Color color, {double? height, double spaci
   );
 }
 
-ThemeData buildTheme(Brightness b) {
-  final p = b == Brightness.dark ? Palette.dark : Palette.light;
+/// The app theme for a mode and the chosen [Look] (accent, background, effects).
+ThemeData buildTheme(Brightness b, [Look look = const Look()]) {
+  final p = Palette.build(b, look);
   final base = ThemeData(brightness: b, useMaterial3: true, fontFamily: kFont);
   final scheme = ColorScheme.fromSeed(
-    seedColor: p.mint,
+    seedColor: p.accent,
     brightness: b,
     surface: p.surface,
-    primary: p.mint,
-    onPrimary: p.onMint,
+    primary: p.accent,
+    onPrimary: p.onAccent,
     error: p.coral,
   );
   return base.copyWith(
@@ -51,7 +53,7 @@ ThemeData buildTheme(Brightness b) {
       behavior: SnackBarBehavior.floating,
       backgroundColor: p.surface2,
       contentTextStyle: ts(14, 600, p.text),
-      actionTextColor: p.mint,
+      actionTextColor: p.accent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 96),
     ),
@@ -69,13 +71,13 @@ ThemeData buildTheme(Brightness b) {
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: BorderSide(color: p.mint.withValues(alpha: .6), width: 1.4),
+        borderSide: BorderSide(color: p.accent.withValues(alpha: .6), width: 1.4),
       ),
     ),
     textSelectionTheme: TextSelectionThemeData(
-      cursorColor: p.mint,
-      selectionColor: p.mint.withValues(alpha: .3),
-      selectionHandleColor: p.mint,
+      cursorColor: p.accent,
+      selectionColor: p.accent.withValues(alpha: .3),
+      selectionHandleColor: p.accent,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {

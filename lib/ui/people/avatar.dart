@@ -19,7 +19,7 @@ class PersonAvatar extends StatelessWidget {
     final p = context.pal;
     final isMe = id == me;
     final person = isMe ? null : s.personById(id);
-    final color = isMe ? p.mint : Color(person?.color ?? 0xFF9099A8);
+    final color = isMe ? p.accent : Color(person?.color ?? 0xFF9099A8);
     final letter = isMe
         ? (s.profile.name.trim().isEmpty ? 'Y' : String.fromCharCode(s.profile.name.trim().runes.first).toUpperCase())
         : (person?.initial ?? '?');

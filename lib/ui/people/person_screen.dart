@@ -129,7 +129,7 @@ class PersonScreen extends StatelessWidget {
                   Icons.handshake_rounded,
                   'Settle',
                   () => showDealSheet(context, mode: DealMode.settle, personId: id),
-                  c: p.mint,
+                  c: p.accent,
                 ),
                 const SizedBox(width: 8),
                 action(

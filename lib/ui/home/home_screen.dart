@@ -90,7 +90,7 @@ class HomeScreen extends StatelessWidget {
                             ),
                             child: name.isEmpty
                                 ? Icon(Icons.person_rounded, color: p.textDim, size: 22)
-                                : Text(name.characters.first.toUpperCase(), style: ts(17, 800, p.mint)),
+                                : Text(name.characters.first.toUpperCase(), style: ts(17, 800, p.accent)),
                           ),
                         ),
                       ),

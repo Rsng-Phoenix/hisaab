@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/categories.dart';
@@ -17,6 +16,7 @@ import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../people/people_editors.dart' show PeoplePicker;
 import '../widgets/fields.dart';
+import '../widgets/effects.dart';
 
 /// Add / edit an upcoming payment or a savings goal: name, icon, colour, amount, how often, next date.
 Future<PlanItem?> showPlanEditor(BuildContext context, {PlanItem? item, PlanType type = PlanType.payment}) =>
@@ -93,7 +93,7 @@ class _PlanEditorState extends State<PlanEditor> {
 
   void _save() {
     if (!_valid) return;
-    HapticFeedback.mediumImpact();
+    Haptics.mediumImpact();
     final base = widget.item;
     final item = PlanItem(
       id: base?.id ?? newGid(),
@@ -348,7 +348,7 @@ class _PlanEditorState extends State<PlanEditor> {
               _deposit
                   ? 'Split ${_with.length + 1} ways: ${rupees(amount ~/ (_with.length + 1))} is yours.'
                   : 'Split ${_with.length + 1} ways: you set aside only your ${rupees(((amount / (_with.length + 1) / 100).ceil()) * 100)}. Mark paid records the rest as owed to you.',
-              style: ts(12.5, 650, p.mint, height: 1.4),
+              style: ts(12.5, 650, p.accent, height: 1.4),
             ),
           ],
         ],
@@ -408,7 +408,7 @@ class _PlanEditorState extends State<PlanEditor> {
           const SizedBox(height: 14),
           Text(
             'About ${rupees(ceilRupee(amount ~/ (monthsBetween(dayOf(DateTime.now()), dayOf(_due)) + 1).clamp(1, 1200)))} a month to get there.',
-            style: ts(13, 600, p.mint),
+            style: ts(13, 600, p.accent),
           ),
         ],
         const SizedBox(height: 8),

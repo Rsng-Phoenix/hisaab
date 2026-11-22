@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/categories.dart';
@@ -19,6 +18,7 @@ import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/fields.dart';
 import 'plan_editor.dart';
+import '../widgets/effects.dart';
 
 Future<void> showPlanItem(BuildContext context, PlanItem item) => showAppSheet(context, PlanItemSheet(id: item.id));
 
@@ -432,7 +432,7 @@ class _MarkPaidSheetState extends State<_MarkPaidSheet> {
         onTap: amount <= 0
             ? null
             : () async {
-                HapticFeedback.mediumImpact();
+                Haptics.mediumImpact();
                 await AppScope.read(context).markPaid(i, paise: amount, method: _method, at: _at);
                 if (context.mounted) Navigator.pop(context, true);
               },

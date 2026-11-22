@@ -118,10 +118,10 @@ class _GroupScreenState extends State<GroupScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                                       decoration: BoxDecoration(
-                                        color: p.mint.withValues(alpha: .14),
+                                        color: p.accent.withValues(alpha: .14),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
-                                      child: Text('Settle', style: ts(12, 750, p.mint)),
+                                      child: Text('Settle', style: ts(12, 750, p.accent)),
                                     ),
                                   ),
                                 ],
