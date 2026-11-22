@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:hisaab/app.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/money.dart';
@@ -391,6 +392,28 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/06_add_sheet.png'));
+    // "More" opens its own window (like the category picker) and closes with Done.
+    await t.tap(find.text('More'));
+    await _settle(t);
+    expect(find.text('Reimbursable'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/40_more_window.png'));
+    await t.tap(find.text('Star'));
+    await _settle(t);
+    await t.tap(find.text('Done'));
+    await _settle(t);
+    expect(find.text('Reimbursable'), findsNothing);
+    expect(find.text('More · 1 on'), findsOneWidget);
+    // With the text keyboard up the number pad hides; tapping the amount closes the keyboard.
+    await t.tap(find.byType(TextField));
+    t.view.viewInsets = const FakeViewPadding(bottom: 900);
+    await _settle(t);
+    expect(find.text('Tap the amount to type it'), findsOneWidget);
+    await t.tap(find.text('Tap the amount to type it'));
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus is FocusScopeNode || FocusManager.instance.primaryFocus == null, isTrue);
+    t.view.resetViewInsets();
+    await _settle(t);
+    expect(find.text('Tap the amount to type it'), findsNothing);
   });
 
   testWidgets('add sheet small phone', (t) async {
@@ -510,6 +533,15 @@ void main() {
     await t.tap(find.text('Yearly'));
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/15_plan_editor.png'));
+    // Icon and colour are picked from the icon at the top, not a folded section.
+    expect(find.text('Icon and colour'), findsNothing);
+    await t.tap(find.byIcon(Icons.edit_rounded).first);
+    await _settle(t);
+    expect(find.text('Icon and colour'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/39_plan_look.png'));
+    await t.tap(find.text('Done'));
+    await _settle(t);
+    expect(find.text('Icon and colour'), findsNothing);
   });
 
   testWidgets('close period', (t) async {
@@ -603,7 +635,20 @@ void main() {
     await _settle(t);
     await t.enterText(find.byType(TextField).first, '600');
     await _settle(t);
+    // Apps first, no codes until one is picked; the note is not filled in for you.
+    expect(find.byType(QrImageView), findsNothing);
+    expect(find.text('Hisaab'), findsNothing);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/30_qr.png'));
+    final s = AppScope.read(t.element(find.text('Scan to pay me')));
+    final app = s.upiIds.first.app;
+    await t.tap(find.text(app).first);
+    await _settle(t);
+    final mine = s.upiIds.where((i) => i.app == app).toList();
+    expect(find.byType(QrImageView), findsNWidgets(mine.length));
+    for (final i in mine) {
+      expect(find.text(i.vpa), findsOneWidget);
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/31_qr_app.png'));
   });
 
   Future<void> openSettings(WidgetTester t, String page) async {

@@ -164,7 +164,7 @@ class PersonScreen extends StatelessWidget {
                 color: b > 0 ? p.mint : p.coral,
                 onTap: () async {
                   if (b > 0) {
-                    await showUpiQr(context, paise: b, note: 'Hisaab', forWhom: person.name);
+                    await showUpiQr(context, paise: b, forWhom: person.name);
                     return;
                   }
                   // Opens your UPI apps with their ID and the exact amount filled in.

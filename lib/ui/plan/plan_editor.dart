@@ -44,8 +44,6 @@ class _PlanEditorState extends State<PlanEditor> {
   late bool _renews;
   late final TextEditingController _keep;
   late final TextEditingController _note;
-  bool _iconsOpen = false;
-  bool _looksOpen = false; // icon and colour section
   bool _iconPicked = false; // once you choose an icon, the name stops changing it
   bool _customCycle = false;
 
@@ -157,6 +155,17 @@ class _PlanEditorState extends State<PlanEditor> {
     if (picked != null) setState(() => _category = picked);
   }
 
+  /// Icon and colour, in a window opened from the icon at the top.
+  Future<void> _pickLook() async {
+    final picked = await showAppSheet<(String, int)>(context, _LookPicker(icon: _icon, color: _color));
+    if (picked == null) return;
+    setState(() {
+      if (picked.$1 != _icon) _iconPicked = true;
+      _icon = picked.$1;
+      _color = picked.$2;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -175,7 +184,6 @@ class _PlanEditorState extends State<PlanEditor> {
       renews: _renews,
       createdAt: DateTime.now(),
     );
-    final iconKeys = planIcons.keys.toList();
 
     return SheetScaffold(
       fixed: true,
@@ -185,19 +193,42 @@ class _PlanEditorState extends State<PlanEditor> {
         // Live preview of the card.
         Row(
           children: [
-            AnimatedContainer(
-              duration: context.motion(260),
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: .16),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: color.withValues(alpha: .5)),
-              ),
-              child: AnimatedSwitcher(
-                duration: context.motion(220),
-                transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
-                child: Icon(planIcon(_icon), key: ValueKey(_icon), color: color, size: 30),
+            // Tap the icon to pick another icon and colour.
+            Pressable(
+              onTap: _pickLook,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedContainer(
+                    duration: context.motion(260),
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: .16),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: color.withValues(alpha: .5)),
+                    ),
+                    child: AnimatedSwitcher(
+                      duration: context.motion(220),
+                      transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+                      child: Icon(planIcon(_icon), key: ValueKey(_icon), color: color, size: 30),
+                    ),
+                  ),
+                  Positioned(
+                    right: -4,
+                    bottom: -4,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: p.surface2,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: p.bg, width: 2),
+                      ),
+                      child: Icon(Icons.edit_rounded, size: 12, color: p.text),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: 14),
@@ -350,99 +381,92 @@ class _PlanEditorState extends State<PlanEditor> {
             style: ts(13, 600, p.mint),
           ),
         ],
-        // Icon and colour are picked from the name; open this to change them.
-        const SizedBox(height: 14),
-        Pressable(
-          onTap: () => setState(() => _looksOpen = !_looksOpen),
-          child: Row(
-            children: [
-              Icon(Icons.palette_outlined, size: 18, color: p.textDim),
-              const SizedBox(width: 8),
-              Expanded(child: Text('Icon and colour', style: ts(14, 700, p.textDim))),
-              AnimatedRotation(
-                turns: _looksOpen ? .5 : 0,
-                duration: context.motion(200),
-                child: Icon(Icons.expand_more_rounded, color: p.textDim),
-              ),
-            ],
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
+/// Every icon and colour, with a live preview; Done hands both back.
+class _LookPicker extends StatefulWidget {
+  const _LookPicker({required this.icon, required this.color});
+  final String icon;
+  final int color;
+
+  @override
+  State<_LookPicker> createState() => _LookPickerState();
+}
+
+class _LookPickerState extends State<_LookPicker> {
+  late String _icon = widget.icon;
+  late int _color = widget.color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final color = Color(_color);
+    return SheetScaffold(
+      title: 'Icon and colour',
+      children: [
+        Center(
+          child: AnimatedContainer(
+            duration: context.motion(220),
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .16),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: color.withValues(alpha: .5)),
+            ),
+            child: Icon(planIcon(_icon), color: color, size: 36),
           ),
         ),
-        AnimatedSize(
-          duration: context.motion(260),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: !_looksOpen
-              ? const SizedBox(width: double.infinity)
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const FieldLabel('Icon'),
-                    AnimatedSize(
-                      duration: context.motion(260),
-                      curve: Curves.easeOutCubic,
-                      alignment: Alignment.topCenter,
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 6,
-                        children: [
-                          for (final k in (_iconsOpen ? iconKeys : iconKeys.take(11)))
-                            Pressable(
-                              onTap: () => setState(() {
-                                _icon = k;
-                                _iconPicked = true;
-                              }),
-                              child: AnimatedContainer(
-                                duration: context.motion(180),
-                                width: 44,
-                                height: 44,
-                                decoration: BoxDecoration(
-                                  color: k == _icon ? color.withValues(alpha: .18) : p.surface2,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: k == _icon ? color : Colors.transparent, width: 1.4),
-                                ),
-                                child: Icon(planIcons[k], size: 21, color: k == _icon ? color : p.textDim),
-                              ),
-                            ),
-                          Pressable(
-                            onTap: () => setState(() => _iconsOpen = !_iconsOpen),
-                            child: Container(
-                              width: 44,
-                              height: 44,
-                              decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(14)),
-                              child: Icon(
-                                _iconsOpen ? Icons.expand_less_rounded : Icons.more_horiz_rounded,
-                                color: p.text,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const FieldLabel('Colour'),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        for (final c in planColors)
-                          Pressable(
-                            onTap: () => setState(() => _color = c),
-                            child: AnimatedContainer(
-                              duration: context.motion(200),
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: Color(c),
-                                shape: BoxShape.circle,
-                                border: Border.all(color: c == _color ? p.text : Colors.transparent, width: 2.5),
-                              ),
-                              child: c == _color ? Icon(Icons.check_rounded, size: 18, color: p.bg) : null,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
+        const FieldLabel('Icon'),
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final k in planIcons.keys)
+              Pressable(
+                onTap: () => setState(() => _icon = k),
+                child: AnimatedContainer(
+                  duration: context.motion(180),
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: k == _icon ? color.withValues(alpha: .18) : p.surface2,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: k == _icon ? color : Colors.transparent, width: 1.4),
+                  ),
+                  child: Icon(planIcons[k], size: 21, color: k == _icon ? color : p.textDim),
                 ),
+              ),
+          ],
         ),
+        const FieldLabel('Colour'),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            for (final c in planColors)
+              Pressable(
+                onTap: () => setState(() => _color = c),
+                child: AnimatedContainer(
+                  duration: context.motion(200),
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: Color(c),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: c == _color ? p.text : Colors.transparent, width: 2.5),
+                  ),
+                  child: c == _color ? Icon(Icons.check_rounded, size: 18, color: p.bg) : null,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        PrimaryButton(label: 'Done', icon: Icons.check_rounded, onTap: () => Navigator.pop(context, (_icon, _color))),
         const SizedBox(height: 8),
       ],
     );

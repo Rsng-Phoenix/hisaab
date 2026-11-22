@@ -44,10 +44,10 @@ String personStatement(AppState s, String personId) {
 }
 
 /// Plain-text summary for a group chat: who pays whom.
-String groupSummary(AppState s, Group g, {required bool simplified}) {
+String groupSummary(AppState s, Group g) {
   final ds = s.dealsInGroup(g.id).where((d) => !d.voided).toList();
   final total = ds.where((d) => d.kind == DealKind.split).fold<int>(0, (a, d) => a + d.total);
-  final transfers = simplified ? simplify(netPositions(ds)) : pairwise(ds);
+  final transfers = pairwise(ds);
   final lines = [
     '${g.name} — balances',
     'Total spent: ${rupees(total)}',

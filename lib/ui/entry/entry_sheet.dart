@@ -60,10 +60,11 @@ class _EntrySheetState extends State<EntrySheet> {
   String? _link; // plan item this entry pays (spent) or saves towards (moved)
   SplitConfig? _split; // shared with people (new Spent entries only)
   bool _reimburse = false; // paid for the company, coming back
-  bool _more = false; // "More" chips opened
 
   /// Extra chips show when asked for, or when one of them is already set (editing, presets).
-  bool get _showMore => _more || _reimburse || _important || _remindAt != null || _note.isNotEmpty || _link != null;
+  /// How many of the "More" options are switched on (shown on the More chip).
+  int get _extrasOn =>
+      [_reimburse, _important, _remindAt != null, _note.isNotEmpty, _link != null].where((on) => on).length;
   int _shake = 0;
 
   bool get _editing => widget.editing != null;
@@ -414,6 +415,101 @@ class _EntrySheetState extends State<EntrySheet> {
     if (v != null) setState(() => _note = v);
   }
 
+  /// Star, reminder, note, link and reimbursable, in a window that closes with Done.
+  Future<void> _openMore() async {
+    final state = AppScope.read(context);
+    final p = context.pal;
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: p.surface,
+      builder: (_) => StatefulBuilder(
+        builder: (sheet, refresh) {
+          Future<void> run(Future<void> Function() action) async {
+            await action();
+            if (sheet.mounted) refresh(() {});
+          }
+
+          void flip(VoidCallback change) {
+            setState(change);
+            refresh(() {});
+          }
+
+          final links = _kind == EntryKind.moved ? state.activeGoals : state.activePayments;
+          final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
+          final options = <_MoreOption>[
+            _MoreOption(
+              label: _important ? 'Starred' : 'Star',
+              icon: _important ? Icons.star_rounded : Icons.star_outline_rounded,
+              color: p.amber,
+              on: _important,
+              onTap: () => flip(() => _important = !_important),
+            ),
+            _MoreOption(
+              label: _remindAt == null ? 'Remind' : _fmtWhen(_remindAt!, state.now()),
+              icon: _remindAt == null ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
+              color: p.violet,
+              on: _remindAt != null,
+              onTap: () => run(_pickRemind),
+            ),
+            _MoreOption(
+              label: _note.isEmpty ? 'Note' : _note,
+              icon: Icons.sticky_note_2_outlined,
+              color: p.sky,
+              on: _note.isNotEmpty,
+              onTap: () => run(_editNote),
+            ),
+            if (_kind != EntryKind.received && links.isNotEmpty)
+              _MoreOption(
+                label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
+                icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
+                color: linked == null ? p.mint : Color(linked.color),
+                on: linked != null,
+                onTap: () => run(_pickLink),
+              ),
+            if (!_editing && _kind == EntryKind.spent)
+              _MoreOption(
+                label: 'Reimbursable',
+                icon: Icons.work_outline_rounded,
+                color: p.violet,
+                on: _reimburse,
+                onTap: () => flip(() {
+                  _reimburse = !_reimburse;
+                  if (_reimburse) _split = null;
+                }),
+              ),
+          ];
+          return _SheetFrame(
+            title: 'More',
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  itemCount: options.length,
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 120,
+                    mainAxisExtent: 96,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                  ),
+                  itemBuilder: (_, i) => FadeSlideIn(
+                    index: i,
+                    dy: 8,
+                    child: _MoreTile(option: options[i]),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                PrimaryButton(label: 'Done', icon: Icons.check_rounded, onTap: () => Navigator.pop(sheet)),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   // ---------- build ----------
 
   @override
@@ -460,7 +556,21 @@ class _EntrySheetState extends State<EntrySheet> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      _AmountDisplay(typed: _typed, color: accent, shake: _shake),
+                      // The number pad hides while the text keyboard is up; tapping the amount brings it back.
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
+                        child: Column(
+                          children: [
+                            _AmountDisplay(typed: _typed, color: accent, shake: _shake),
+                            if (keyboard)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 6),
+                                child: Text('Tap the amount to type it', style: ts(12, 600, p.textFaint)),
+                              ),
+                          ],
+                        ),
+                      ),
                       TextField(
                         controller: _name,
                         focusNode: _nameFocus,
@@ -518,82 +628,15 @@ class _EntrySheetState extends State<EntrySheet> {
                                 setState(() => _split = c.people.isEmpty ? null : c);
                               },
                             ),
-                          if (!_showMore)
-                            PillChip(
-                              label: 'More',
-                              icon: Icons.more_horiz_rounded,
-                              onTap: () => setState(() => _more = true),
-                            ),
+                          // Less-used options live in their own window, like the category picker.
+                          PillChip(
+                            label: _extrasOn == 0 ? 'More' : 'More · $_extrasOn on',
+                            icon: Icons.more_horiz_rounded,
+                            selected: _extrasOn > 0,
+                            dropdown: true,
+                            onTap: _openMore,
+                          ),
                         ],
-                      ),
-                      // Less-used options stay folded until asked for (or already set).
-                      AnimatedSize(
-                        duration: context.motion(220),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: !_showMore
-                            ? const SizedBox(width: double.infinity)
-                            : Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: Wrap(
-                                  spacing: 8,
-                                  runSpacing: 8,
-                                  children: [
-                                    _BumpOnChange(
-                                      value: _important,
-                                      child: PillChip(
-                                        label: _important ? 'Starred' : 'Star',
-                                        icon: _important ? Icons.star_rounded : Icons.star_outline_rounded,
-                                        color: p.amber,
-                                        selected: _important,
-                                        onTap: () => setState(() => _important = !_important),
-                                      ),
-                                    ),
-                                    PillChip(
-                                      label: _remindAt == null ? 'Remind' : _fmtWhen(_remindAt!, state.now()),
-                                      icon: _remindAt == null
-                                          ? Icons.notifications_none_rounded
-                                          : Icons.notifications_active_rounded,
-                                      color: p.violet,
-                                      selected: _remindAt != null,
-                                      onTap: _pickRemind,
-                                    ),
-                                    PillChip(
-                                      label: _note.isEmpty ? 'Note' : _note,
-                                      icon: Icons.sticky_note_2_outlined,
-                                      selected: _note.isNotEmpty,
-                                      color: p.sky,
-                                      onTap: _editNote,
-                                    ),
-                                    if (_kind != EntryKind.received &&
-                                        (_kind == EntryKind.moved ? state.activeGoals : state.activePayments)
-                                            .isNotEmpty)
-                                      Builder(
-                                        builder: (context) {
-                                          final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
-                                          return PillChip(
-                                            label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
-                                            icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
-                                            color: linked == null ? null : Color(linked.color),
-                                            selected: linked != null,
-                                            onTap: _pickLink,
-                                          );
-                                        },
-                                      ),
-                                    if (!_editing && _kind == EntryKind.spent)
-                                      PillChip(
-                                        label: 'Reimbursable',
-                                        icon: Icons.work_outline_rounded,
-                                        color: p.violet,
-                                        selected: _reimburse,
-                                        onTap: () => setState(() {
-                                          _reimburse = !_reimburse;
-                                          if (_reimburse) _split = null;
-                                        }),
-                                      ),
-                                  ],
-                                ),
-                              ),
                       ),
                       const SizedBox(height: 10),
                     ],
@@ -815,6 +858,60 @@ class _SheetFrame extends StatelessWidget {
             Text(title, style: ts(17, 750, p.text)),
             const SizedBox(height: 14),
             Flexible(child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MoreOption {
+  const _MoreOption({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.on,
+    required this.onTap,
+  });
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool on;
+  final VoidCallback onTap;
+}
+
+/// One option in the More window: same look as a category tile, lit up when it is on.
+class _MoreTile extends StatelessWidget {
+  const _MoreTile({required this.option});
+  final _MoreOption option;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final o = option;
+    return Pressable(
+      onTap: o.onTap,
+      child: AnimatedContainer(
+        duration: context.motion(200),
+        decoration: BoxDecoration(
+          color: o.on ? o.color.withValues(alpha: .14) : Colors.transparent,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: o.on ? o.color.withValues(alpha: .7) : Colors.transparent),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconBubble(icon: o.icon, color: o.color, size: 44),
+            const SizedBox(height: 7),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: Text(
+                o.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ts(12, 650, o.on ? p.text : p.textDim),
+              ),
+            ),
           ],
         ),
       ),

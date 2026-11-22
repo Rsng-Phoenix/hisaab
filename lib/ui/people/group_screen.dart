@@ -1,6 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../data/people_models.dart';
@@ -10,7 +9,6 @@ import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
-import '../widgets/fields.dart';
 import 'avatar.dart';
 import 'deal_detail.dart';
 import 'deal_sheet.dart';
@@ -27,7 +25,6 @@ class GroupScreen extends StatefulWidget {
 }
 
 class _GroupScreenState extends State<GroupScreen> {
-  bool _simplify = true;
   String? _open;
 
   @override
@@ -39,7 +36,8 @@ class _GroupScreenState extends State<GroupScreen> {
     final deals = s.dealsInGroup(g.id);
     final live = deals.where((d) => !d.voided).toList();
     final net = netPositions(live);
-    final transfers = _simplify ? simplify(net) : pairwise(live);
+    // Full person-to-person debts, as they happened (chosen over "simplified", 23 Nov 2026).
+    final transfers = pairwise(live);
     final spent = live.where((d) => d.kind == DealKind.split).fold<int>(0, (a, d) => a + d.total);
     final getters = g.everyone.where((x) => (net[x] ?? 0) > 0).toList()..sort((a, b) => net[b]!.compareTo(net[a]!));
     final payers = g.everyone.where((x) => (net[x] ?? 0) < 0).toList()..sort((a, b) => net[a]!.compareTo(net[b]!));
@@ -186,7 +184,7 @@ class _GroupScreenState extends State<GroupScreen> {
           IconButton(
             tooltip: 'Share in the group chat',
             icon: Icon(Icons.ios_share_rounded, color: p.sky),
-            onPressed: () => shareText(groupSummary(s, g, simplified: _simplify), subject: g.name),
+            onPressed: () => shareText(groupSummary(s, g), subject: g.name),
           ),
           IconButton(
             tooltip: 'Edit group',
@@ -198,20 +196,6 @@ class _GroupScreenState extends State<GroupScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
         children: [
-          FadeSlideIn(
-            child: SwitchRow(
-              title: 'Simplify balances',
-              sub: _simplify
-                  ? 'Fewest payments to settle everyone (${transfers.length})'
-                  : 'Shows each person-to-person debt (${transfers.length})',
-              value: _simplify,
-              onChanged: (v) {
-                HapticFeedback.selectionClick();
-                setState(() => _simplify = v);
-              },
-            ),
-          ),
-          const SizedBox(height: 12),
           if (getters.isEmpty && payers.isEmpty)
             FadeSlideIn(
               index: 1,
