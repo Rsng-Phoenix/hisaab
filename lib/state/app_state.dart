@@ -601,6 +601,23 @@ class AppState extends ChangeNotifier {
     if (Entry.diff(existing, next, rupees).isNotEmpty) await revise(next);
   }
 
+  /// PhonePe-style "pay first, split after": turns an already-logged spend into a split.
+  /// Your share becomes the spend; the old line is voided (kept, crossed out) so nothing is counted twice.
+  Future<Deal?> splitExisting(Entry e, SplitConfig config) async {
+    final deal = buildSplit(
+      title: e.title,
+      total: e.paise,
+      config: config,
+      at: e.at,
+      category: e.category,
+      note: e.note,
+    );
+    if (deal == null) return null;
+    final saved = await addDeal(deal, method: e.method);
+    await revise(e.copyWith(voided: true, note: e.note.isEmpty ? 'Split later' : '${e.note} · split later'));
+    return saved;
+  }
+
   /// Builds a split deal from the split editor's setup. Returns null if the numbers don't add up.
   Deal? buildSplit({
     required String title,

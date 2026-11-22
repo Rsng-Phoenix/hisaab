@@ -13,6 +13,7 @@ import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
 import '../people/deal_detail.dart';
+import '../people/split_editor.dart';
 import 'entry_sheet.dart';
 
 Future<void> showEntryDetail(BuildContext context, Entry entry) {
@@ -178,6 +179,37 @@ class EntryDetail extends StatelessWidget {
               ],
             ),
           ],
+          if (e.kind == EntryKind.spent && !e.voided && e.link == null && e.dealId == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Pressable(
+                onTap: () async {
+                  final c = await showSplitSheet(context, total: e.paise);
+                  if (c == null || c.people.isEmpty || !context.mounted) return;
+                  final d = await state.splitExisting(e, c);
+                  if (d == null || !context.mounted) return;
+                  final others = d.total - d.shareOf(me);
+                  Navigator.pop(context);
+                  toast(context, others > 0 ? 'Split · others owe you ${rupees(others)}' : 'Split saved');
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: p.sky.withValues(alpha: .10),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: p.sky.withValues(alpha: .35)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.call_split_rounded, size: 18, color: p.sky),
+                      const SizedBox(width: 6),
+                      Text('Split this with people or a group', style: ts(13.5, 700, p.text)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           if (e.kind == EntryKind.spent && !e.voided && e.link == null)
             Padding(
               padding: const EdgeInsets.only(top: 10),

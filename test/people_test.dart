@@ -195,5 +195,27 @@ void main() {
       expect(s.youGet, 200000);
       expect(s.picture(s.currentPeriod).withPeople, 200000);
     });
+
+    test('pay first, split after: your share stays spending, the old line is voided', () async {
+      final e = await s.add(
+        Entry(
+          gid: newGid(),
+          kind: EntryKind.spent,
+          paise: 90000,
+          title: 'Dinner',
+          category: 'Food',
+          method: 'PhonePe',
+          at: now,
+          createdAt: now,
+        ),
+      );
+      final d = await s.splitExisting(e, const SplitConfig(payer: me, people: [me, 'ravi']));
+      expect(d, isNotNull);
+      expect(s.byGid(e.gid)!.voided, isTrue);
+      expect(s.entryForDeal(d!.gid)!.paise, 45000);
+      expect(s.entryForDeal(d.gid)!.method, 'PhonePe');
+      expect(s.balanceOf('ravi'), 45000);
+      expect(s.picture(s.currentPeriod).spent, 45000);
+    });
   });
 }
