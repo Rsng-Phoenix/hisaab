@@ -80,21 +80,60 @@ const _known = <String, String>{
   'rent': 'Rent',
   'electricity': 'Bills',
   'wifi': 'Bills',
+  // Clothes, shoes and shops.
+  'myntra': 'Shopping',
+  'ajio': 'Shopping',
+  'meesho': 'Shopping',
+  'nykaa': 'Shopping',
+  'decathlon': 'Shopping',
+  'h&m': 'Shopping',
+  'zara': 'Shopping',
+  'uniqlo': 'Shopping',
+  'westside': 'Shopping',
+  'pantaloons': 'Shopping',
+  'max fashion': 'Shopping',
+  'lifestyle': 'Shopping',
+  'shoppers stop': 'Shopping',
+  'trends': 'Shopping',
+  'flipkart': 'Shopping',
+  'shorts': 'Shopping',
+  'shirt': 'Shopping',
+  't-shirt': 'Shopping',
+  'tshirt': 'Shopping',
+  'jeans': 'Shopping',
+  'trouser': 'Shopping',
+  'pant': 'Shopping',
+  'jacket': 'Shopping',
+  'hoodie': 'Shopping',
+  'kurta': 'Shopping',
+  'dress': 'Shopping',
+  'shoes': 'Shopping',
+  'sneakers': 'Shopping',
+  'slippers': 'Shopping',
+  'sandals': 'Shopping',
+  'socks': 'Shopping',
+  'clothes': 'Shopping',
+  'bag': 'Shopping',
 };
 
-/// Category for a well-known name ("blinkit order" -> Quick commerce), or null.
+/// Category for a well-known name ("blinkit order" -> Quick commerce, "2 shorts" -> Shopping), or null.
+/// Whole words only (plural allowed), so "ola" never matches "cola" and "pant" never matches "participant".
 String? knownCategory(String title) {
   final t = title.toLowerCase();
   String? best;
   var len = 0;
   _known.forEach((k, v) {
-    if (t.contains(k) && k.length > len) {
+    if (k.length > len && _wordPattern(k).hasMatch(t)) {
       best = v;
       len = k.length;
     }
   });
   return best;
 }
+
+final _patterns = <String, RegExp>{};
+RegExp _wordPattern(String k) =>
+    _patterns.putIfAbsent(k, () => RegExp('(^|[^a-z0-9])${RegExp.escape(k)}(s|es)?(\$|[^a-z0-9])'));
 
 Category categoryNamed(String name) =>
     categories.firstWhere((c) => c.name == name, orElse: () => categories.firstWhere((c) => c.name == 'Other'));

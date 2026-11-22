@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hisaab/data/categories.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/money.dart';
 import 'package:hisaab/data/store.dart';
@@ -100,6 +101,12 @@ void main() {
       expect(s.suggestCategory('uber', EntryKind.spent), 'Travel');
       expect(s.suggestCategory('swi', EntryKind.spent), 'Food');
       expect(s.suggestCategory('groc', EntryKind.spent), 'Groceries');
+      expect(s.suggestCategory('2 shorts', EntryKind.spent), 'Shopping');
+      expect(s.suggestCategory('Myntra order', EntryKind.spent), 'Shopping');
+      expect(knownCategory('Coca cola'), isNull);
+      expect(knownCategory('Participant fee'), isNull);
+      expect(knownCategory('Ola ride'), 'Travel');
+      expect(knownCategory('Amazon Prime'), 'Subscriptions');
     });
 
     test('next up is the nearest future reminder', () async {

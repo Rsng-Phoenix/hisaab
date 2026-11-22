@@ -8,6 +8,7 @@ import '../../data/people_models.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../breakdown/breakdown_view.dart';
 import '../entry/entry_detail.dart';
 import '../people/deal_detail.dart';
 import '../widgets/brand.dart';
@@ -162,12 +163,24 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         children: [
                           Text(period.label, style: ts(15, 750, p.text)),
                           // Same sum as Home and Plan > Budget: money in, everything out, what's left.
-                          Text(
-                            'In ${rupees(pic.moneyIn)} · Out ${rupees(pic.moneyIn - pic.left)} · '
-                            '${pic.left < 0 ? 'Over by ${rupees(-pic.left)}' : 'Left ${rupees(pic.left)}'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: ts(12, 600, pic.left < 0 ? p.coral : p.textDim),
+                          // Tap to see what is inside each number.
+                          Pressable(
+                            onTap: () => showMonthBreakdown(context, period),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    'In ${rupees(pic.moneyIn)} · Out ${rupees(pic.moneyIn - pic.left)} · '
+                                    '${pic.left < 0 ? 'Over by ${rupees(-pic.left)}' : 'Left ${rupees(pic.left)}'}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: ts(12, 600, pic.left < 0 ? p.coral : p.textDim),
+                                  ),
+                                ),
+                                Icon(Icons.expand_more_rounded, size: 16, color: p.textFaint),
+                              ],
+                            ),
                           ),
                         ],
                       ),

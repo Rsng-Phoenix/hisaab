@@ -323,6 +323,7 @@ class PillChip extends StatelessWidget {
     this.onTap,
     this.color,
     this.dense = false,
+    this.dropdown = false,
   });
   final String label;
   final IconData? icon;
@@ -330,6 +331,9 @@ class PillChip extends StatelessWidget {
   final VoidCallback? onTap;
   final Color? color;
   final bool dense;
+
+  /// Shows a small down-arrow so the chip reads as "tap to choose".
+  final bool dropdown;
 
   @override
   Widget build(BuildContext context) {
@@ -361,6 +365,10 @@ class PillChip extends StatelessWidget {
                 style: ts(dense ? 12.5 : 13.5, 650, selected ? accent : p.text),
               ),
             ),
+            if (dropdown) ...[
+              const SizedBox(width: 2),
+              Icon(Icons.expand_more_rounded, size: dense ? 16 : 18, color: selected ? accent : p.textDim),
+            ],
           ],
         ),
       ),

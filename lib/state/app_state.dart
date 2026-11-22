@@ -13,8 +13,10 @@ import '../data/plan_models.dart';
 import '../data/upi.dart';
 import '../data/store.dart';
 import '../logic/overspend.dart';
+import '../logic/breakdown.dart';
 import '../logic/people_math.dart';
 import '../logic/period.dart';
+
 import '../logic/plan_math.dart';
 import '../services/reminders.dart';
 
@@ -163,6 +165,59 @@ class AppState extends ChangeNotifier {
 
   bool _isPlanPayment(Entry e) => e.link != null && e.kind == EntryKind.spent && planById(e.link!) != null;
 
+  /// Every amount that counts in a period, one [Part] each. [picture] adds these up and [breakdown]
+  /// lists them, so the totals on Home, Activity and Plan always match their dropdowns.
+  List<Part> _parts(Period p) {
+    final out = <Part>[];
+    for (final e in entries) {
+      if (e.voided || !p.contains(e.at)) continue;
+      final Line line;
+      if (e.category == depositCategory && e.kind != EntryKind.received) {
+        line = Line.deposits; // comes back later: not spending, not savings
+      } else {
+        switch (e.kind) {
+          case EntryKind.received:
+            line = Line.moneyIn;
+          case EntryKind.moved:
+            line = Line.savings;
+          case EntryKind.spent:
+            if (_isPlanPayment(e)) continue; // already counted in "bills & set-asides"
+            line = Line.spent;
+        }
+      }
+      out.add(Part(line: line, title: e.title, paise: e.paise, at: e.at, category: e.category, entryGid: e.gid));
+    }
+    for (final d in deals) {
+      // Old balances brought in at the start never moved money this period.
+      if (!p.contains(d.at) || d.category == openingCategory) continue;
+      final mine = d.myDelta;
+      if (mine != 0) out.add(Part(line: Line.people, title: d.title, paise: mine, at: d.at, category: d.category));
+    }
+    return out;
+  }
+
+  /// Bills & set-asides for a period, one part per plan item.
+  List<Part> _commitments(Period p) {
+    final t = now();
+    return [
+      for (final i in plans)
+        if (i.isPayment)
+          for (final sl in [i.slot(p, t, entries, profile.salaryDay)])
+            // Removed / finished items only count where a payment for them was actually logged.
+            if (!i.archived || sl.paidHere > 0)
+              Part(
+                line: Line.committed,
+                title: i.name,
+                paise: sl.reserve,
+                at: i.nextDue,
+                category: i.category,
+                due: sl.state,
+                paidHere: sl.paidHere,
+                nextDue: i.nextDue,
+              ),
+    ];
+  }
+
   /// Full plan picture for a period: income, bills & set-asides, savings, free to spend, today.
   ///
   /// One pass sorts every entry and deal into its day; the month totals are the sum of those days,
@@ -176,33 +231,23 @@ class AppState extends ChangeNotifier {
     List<int> zeros() => List<int>.filled(total, 0);
     final received = zeros(), spent = zeros(), people = zeros(), deps = zeros();
     var saved = 0;
-    for (final e in entries) {
-      if (e.voided || !p.contains(e.at)) continue;
-      if (e.category == depositCategory && e.kind != EntryKind.received) {
-        deps[dayIndex(e.at)] += e.paise; // comes back later: not spending, not savings
-        continue;
+    for (final x in _parts(p)) {
+      switch (x.line) {
+        case Line.moneyIn:
+          received[dayIndex(x.at)] += x.paise;
+        case Line.spent:
+          spent[dayIndex(x.at)] += x.paise;
+        case Line.people:
+          people[dayIndex(x.at)] += x.paise;
+        case Line.deposits:
+          deps[dayIndex(x.at)] += x.paise;
+        case Line.savings:
+          saved += x.paise;
+        case Line.committed:
+          break;
       }
-      switch (e.kind) {
-        case EntryKind.received:
-          received[dayIndex(e.at)] += e.paise;
-        case EntryKind.moved:
-          saved += e.paise;
-        case EntryKind.spent:
-          if (_isPlanPayment(e)) continue; // already counted in "bills & set-asides"
-          spent[dayIndex(e.at)] += e.paise;
-      }
     }
-    for (final d in deals) {
-      // Old balances brought in at the start never moved money this period.
-      if (p.contains(d.at) && d.category != openingCategory) people[dayIndex(d.at)] += d.myDelta;
-    }
-    var committed = 0;
-    for (final i in plans) {
-      if (!i.isPayment) continue;
-      final sl = i.slot(p, t, entries, profile.salaryDay);
-      // Removed / finished items only count where a payment for them was actually logged.
-      if (!i.archived || sl.paidHere > 0) committed += sl.reserve;
-    }
+    final committed = _commitments(p).fold(0, (a, x) => a + x.paise);
     final current = p.contains(t);
     return MonthPicture(
       start: p.start,
@@ -219,6 +264,24 @@ class AppState extends ChangeNotifier {
       rollover: plan.rollover,
     );
   }
+
+  /// What is inside each line of [picture] for a period. [saveTarget] lets Plan > Budget show the
+  /// saving amount being dragged; by default it is the plan's target, like [picture].
+  Breakdown breakdown(Period p, {int? saveTarget}) {
+    final parts = _parts(p);
+    final saved = parts.where((x) => x.line == Line.savings).fold(0, (a, x) => a + x.paise);
+    final target = saveTarget ?? plan.saveTarget;
+    return Breakdown([
+      if (profile.monthlyPaise > 0)
+        Part(line: Line.moneyIn, title: monthlyIncomeLabel, paise: profile.monthlyPaise, at: p.start),
+      ...parts,
+      ..._commitments(p),
+      if (target > saved) Part(line: Line.savings, title: plannedSavingLabel, paise: target - saved, at: p.start),
+    ]);
+  }
+
+  static const monthlyIncomeLabel = 'Monthly income';
+  static const plannedSavingLabel = 'Planned, not moved yet';
 
   /// Each month from the first one with real money in it up to this one, newest first.
   /// Uses [picture], so every number matches Home and Activity for that month.

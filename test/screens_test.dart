@@ -12,6 +12,7 @@ import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/upi.dart';
 import 'package:hisaab/data/store.dart';
+import 'package:hisaab/logic/breakdown.dart';
 import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
 
@@ -463,6 +464,11 @@ void main() {
   testWidgets('plan budget', (t) async {
     await openPlan(t, 'Budget');
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/11_plan_budget.png'));
+    // Each line opens in place to show what is inside it.
+    await t.tap(find.text('Bills & set-asides'));
+    await _settle(t);
+    expect(find.text('Electricity'), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/38_budget_open.png'));
   });
 
   testWidgets('plan goals', (t) async {
@@ -651,5 +657,24 @@ void main() {
       expect(find.text('+${rupees(d.over)}'), findsWidgets);
     }
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/36_overspend.png'));
+  });
+
+  testWidgets('Home line opens what is inside it, and it adds up', (t) async {
+    phone(t);
+    final s = await _seeded();
+    final b = s.breakdown(s.currentPeriod);
+    final spent = b.groups(Line.spent);
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    await t.tap(find.text('Spent').first);
+    await _settle(t);
+    expect(find.text('Where it went'), findsOneWidget);
+    // The Spent line is open: one row per category with its own total.
+    for (final g in spent.take(3)) {
+      expect(find.text(g.label), findsWidgets);
+      expect(find.text(rupees(g.total)), findsWidgets);
+    }
+    expect(spent.fold(0, (a, g) => a + g.total), s.picture(s.currentPeriod).spent);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/37_breakdown.png'));
   });
 }

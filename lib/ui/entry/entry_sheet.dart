@@ -491,6 +491,7 @@ class _EntrySheetState extends State<EntrySheet> {
                               icon: cat.icon,
                               color: cat.color,
                               selected: true,
+                              dropdown: true,
                               onTap: _pickCategory,
                             ),
                           ),

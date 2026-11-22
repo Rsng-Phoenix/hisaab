@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import '../../data/categories.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../logic/breakdown.dart';
 import '../../logic/plan_math.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../breakdown/breakdown_view.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 
@@ -36,6 +38,7 @@ class _BudgetTabState extends State<BudgetTab> {
     final left = free - pic.spent;
     final perDay = pic.daysLeft <= 0 ? 0 : (left < 0 ? 0 : left ~/ pic.daysLeft);
     final budgets = s.budgets(period);
+    final parts = s.breakdown(period, saveTarget: save);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 130),
@@ -47,29 +50,15 @@ class _BudgetTabState extends State<BudgetTab> {
               children: [
                 Text('This month\'s plan', style: ts(15, 700, p.text)),
                 const SizedBox(height: 12),
-                _Step(icon: Icons.south_west_rounded, color: p.mint, label: 'Money in', value: pic.moneyIn),
-                _Step(
-                  icon: Icons.event_repeat_rounded,
-                  color: p.amber,
-                  label: 'Bills & set-asides',
-                  value: -pic.committed,
-                ),
-                _Step(
-                  icon: Icons.savings_rounded,
-                  color: p.sky,
-                  label: 'Savings',
-                  value: -(pic.saved > save ? pic.saved : save),
-                ),
-                if (pic.withPeople != 0)
-                  _Step(
-                    icon: Icons.people_alt_rounded,
-                    color: p.violet,
-                    label: pic.withPeople > 0 ? 'With people (comes back)' : 'Others paid for you',
-                    value: -pic.withPeople,
-                  ),
-                if (pic.deposits > 0)
-                  _Step(icon: Icons.key_rounded, color: p.violet, label: 'Deposit (comes back)', value: -pic.deposits),
-                _Step(icon: Icons.shopping_bag_rounded, color: p.coral, label: 'Spent so far', value: -pic.spent),
+                // Each line opens to show what is inside it (same lists as Home and Activity).
+                for (final line in Line.values)
+                  if (line == Line.moneyIn || line == Line.committed || line == Line.savings || parts.total(line) != 0)
+                    ExpandableLine(
+                      line: line,
+                      total: parts.total(line),
+                      signed: true,
+                      child: BreakdownGroups(breakdown: parts, line: line),
+                    ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Divider(color: p.line),
@@ -183,33 +172,6 @@ class _BudgetTabState extends State<BudgetTab> {
 
   Future<void> _editBudget(BuildContext context, BudgetStatus? existing) async {
     await showAppSheet(context, _BudgetEditor(existing: existing));
-  }
-}
-
-class _Step extends StatelessWidget {
-  const _Step({required this.icon, required this.color, required this.label, required this.value});
-  final IconData icon;
-  final Color color;
-  final String label;
-  final int value;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 10),
-          Expanded(child: Text(label, style: ts(14, 600, p.textDim))),
-          Text(
-            value < 0 ? '− ${rupees(-value)}' : rupees(value),
-            style: ts(14.5, 700, value < 0 ? p.text : p.mint, tabular: true),
-          ),
-        ],
-      ),
-    );
   }
 }
 

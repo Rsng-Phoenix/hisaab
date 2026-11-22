@@ -6,11 +6,13 @@ import '../../data/categories.dart';
 import '../../data/money.dart';
 import '../../data/plan_icons.dart';
 import '../../data/plan_models.dart';
+import '../../logic/breakdown.dart';
 import '../../logic/period.dart';
 import '../../logic/plan_math.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
+import '../breakdown/breakdown_view.dart';
 import '../entry/entry_detail.dart';
 import '../plan/plan_item_sheet.dart';
 import '../settings/settings_screen.dart';
@@ -106,7 +108,7 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 FadeSlideIn(
                   index: i++,
-                  child: _HeroCard(pic: pic),
+                  child: _HeroCard(pic: pic, period: period),
                 ),
                 if (shortcuts.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -215,8 +217,9 @@ class _PeriodPill extends StatelessWidget {
 }
 
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.pic});
+  const _HeroCard({required this.pic, required this.period});
   final MonthPicture pic;
+  final Period period;
 
   @override
   Widget build(BuildContext context) {
@@ -260,17 +263,13 @@ class _HeroCard extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         // The whole sum, so "left" (or "over") can be checked at a glance: in, minus each way it went out.
-        _Legend(color: p.mint, label: 'Money in', value: pic.moneyIn),
-        _Legend(color: p.coral, label: 'Spent', value: pic.spent),
-        _Legend(color: p.amber, label: 'Bills & set-asides', value: pic.committed),
-        if (pic.savingsBucket > 0) _Legend(color: p.sky, label: 'Savings', value: pic.savingsBucket),
-        if (pic.withPeople != 0)
-          _Legend(
-            color: p.violet,
-            label: pic.withPeople > 0 ? 'For people' : 'Others paid',
-            value: pic.withPeople.abs(),
-          ),
-        if (pic.deposits > 0) _Legend(color: p.violet, label: 'Deposit', value: pic.deposits),
+        // Tap any line to see what is inside it.
+        _Legend(line: Line.moneyIn, value: pic.moneyIn, period: period),
+        _Legend(line: Line.spent, value: pic.spent, period: period),
+        _Legend(line: Line.committed, value: pic.committed, period: period),
+        if (pic.savingsBucket > 0) _Legend(line: Line.savings, value: pic.savingsBucket, period: period),
+        if (pic.withPeople != 0) _Legend(line: Line.people, value: pic.withPeople, period: period),
+        if (pic.deposits > 0) _Legend(line: Line.deposits, value: pic.deposits, period: period),
       ],
     );
 
@@ -356,29 +355,35 @@ class _TodayStrip extends StatelessWidget {
 }
 
 class _Legend extends StatelessWidget {
-  const _Legend({required this.color, required this.label, required this.value});
-  final Color color;
-  final String label;
+  const _Legend({required this.line, required this.value, required this.period});
+  final Line line;
   final int value;
+  final Period period;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Padding(
-      padding: const EdgeInsets.only(top: 5),
-      child: Row(
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 600, p.textDim)),
-          ),
-          FittedBox(child: Text(rupees(value), style: ts(12.5, 750, p.text, tabular: true))),
-        ],
+    final (label, _, color) = lineStyle(context, line, value);
+    return Pressable(
+      scale: .98,
+      onTap: () => showMonthBreakdown(context, period, open: line),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 5),
+        child: Row(
+          children: [
+            Container(
+              width: 8,
+              height: 8,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 600, p.textDim)),
+            ),
+            FittedBox(child: Text(rupees(value.abs()), style: ts(12.5, 750, p.text, tabular: true))),
+            Icon(Icons.chevron_right_rounded, size: 14, color: p.textFaint),
+          ],
+        ),
       ),
     );
   }
