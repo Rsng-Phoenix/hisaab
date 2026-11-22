@@ -45,7 +45,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
       _Filter.spent => e.kind == EntryKind.spent,
       _Filter.received => e.kind == EntryKind.received,
       _Filter.moved => e.kind == EntryKind.moved,
-      _Filter.people => e.link != null && e.link!.startsWith('d:'),
+      _Filter.people => e.dealId != null || (e.link != null && e.link!.startsWith('d:')),
       _Filter.starred => e.important,
     };
     if (!ok) return false;

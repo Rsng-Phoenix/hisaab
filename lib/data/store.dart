@@ -45,7 +45,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 3;
+  static const schemaVersion = 4;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -221,7 +221,18 @@ class SqlLedgerStore implements LedgerStore {
           AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at)
         BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''');
     }
-    // Future versions: `if (from < 4) { ... }` - additive only.
+    if (from < 4) {
+      // v4: shared bills, non-renewing plans, deposits, companies (reimbursements), share-of-deal link.
+      await db.execute("ALTER TABLE plans ADD COLUMN split_with TEXT NOT NULL DEFAULT '[]'");
+      await db.execute('ALTER TABLE plans ADD COLUMN split_group TEXT');
+      await db.execute('ALTER TABLE plans ADD COLUMN renews INTEGER NOT NULL DEFAULT 1');
+      await db.execute('ALTER TABLE plans ADD COLUMN keep INTEGER NOT NULL DEFAULT 0');
+      await db.execute("ALTER TABLE people ADD COLUMN kind TEXT NOT NULL DEFAULT 'person'");
+      await db.execute('ALTER TABLE entries ADD COLUMN deal_id TEXT');
+      await db.execute('DROP TRIGGER IF EXISTS entries_immutable');
+      await db.execute(_immutableTrigger);
+    }
+    // Future versions: `if (from < 5) { ... }` - additive only.
   }
 
   /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).
@@ -233,7 +244,7 @@ class SqlLedgerStore implements LedgerStore {
           AND NEW.method = OLD.method AND NEW.at = OLD.at AND NEW.note = OLD.note
           AND NEW.important = OLD.important AND NEW.remind_at IS OLD.remind_at
           AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at
-          AND NEW.link_id IS OLD.link_id)
+          AND NEW.link_id IS OLD.link_id AND NEW.deal_id IS OLD.deal_id)
         BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''';
 
   @override

@@ -2,17 +2,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../data/money.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import 'common.dart';
 
 /// Rupee amount input (digits + up to 2 decimals).
 class MoneyField extends StatelessWidget {
-  const MoneyField({super.key, required this.controller, this.hint = '0', this.onChanged, this.big = false});
+  const MoneyField({
+    super.key,
+    required this.controller,
+    this.hint = '0',
+    this.onChanged,
+    this.big = false,
+    this.gst = false,
+  });
   final TextEditingController controller;
   final String hint;
   final ValueChanged<String>? onChanged;
   final bool big;
+
+  /// Shows a "+18% GST" button that turns a pre-tax price into the bill amount (899 -> 1,060.82).
+  final bool gst;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +34,26 @@ class MoneyField extends StatelessWidget {
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d{0,9}(\.\d{0,2})?'))],
       style: ts(big ? 22 : 16, big ? 800 : 650, p.text, tabular: true),
-      decoration: InputDecoration(hintText: hint, prefixText: '₹ ', prefixStyle: ts(big ? 22 : 16, 800, p.mint)),
+      decoration: InputDecoration(
+        hintText: hint,
+        prefixText: '₹ ',
+        prefixStyle: ts(big ? 22 : 16, 800, p.mint),
+        suffixIcon: !gst
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: TextButton(
+                  onPressed: () {
+                    final v = parsePaise(controller.text);
+                    if (v <= 0) return;
+                    HapticFeedback.selectionClick();
+                    controller.text = paiseToTyped((v * 118 / 100).round());
+                    onChanged?.call(controller.text);
+                  },
+                  child: Text('+18% GST', style: ts(12.5, 750, p.mint)),
+                ),
+              ),
+      ),
     );
   }
 }

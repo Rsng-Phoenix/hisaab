@@ -13,6 +13,7 @@ class Person {
     required this.color,
     this.archived = false,
     required this.createdAt,
+    this.kind = 'person',
   });
 
   final String id;
@@ -23,9 +24,13 @@ class Person {
   final bool archived;
   final DateTime createdAt;
 
+  /// 'person', or 'company' for an employer that reimburses what you pay on its behalf.
+  final String kind;
+  bool get isCompany => kind == 'company';
+
   String get initial => name.trim().isEmpty ? '?' : name.trim().characters1.toUpperCase();
 
-  Person copyWith({String? name, String? phone, String? upi, int? color, bool? archived}) => Person(
+  Person copyWith({String? name, String? phone, String? upi, int? color, bool? archived, String? kind}) => Person(
     id: id,
     name: name ?? this.name,
     phone: phone ?? this.phone,
@@ -33,6 +38,7 @@ class Person {
     color: color ?? this.color,
     archived: archived ?? this.archived,
     createdAt: createdAt,
+    kind: kind ?? this.kind,
   );
 
   Map<String, Object?> toRow() => {
@@ -43,6 +49,7 @@ class Person {
     'color': color,
     'archived': archived ? 1 : 0,
     'created_at': createdAt.millisecondsSinceEpoch,
+    'kind': kind,
   };
 
   static Person fromRow(Map<String, Object?> r) => Person(
@@ -53,6 +60,7 @@ class Person {
     color: r['color'] as int,
     archived: (r['archived'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
+    kind: (r['kind'] as String?) ?? 'person',
   );
 }
 

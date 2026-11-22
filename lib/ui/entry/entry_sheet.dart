@@ -59,6 +59,7 @@ class _EntrySheetState extends State<EntrySheet> {
   bool _saving = false;
   String? _link; // plan item this entry pays (spent) or saves towards (moved)
   SplitConfig? _split; // shared with people (new Spent entries only)
+  bool _reimburse = false; // paid for the company, coming back
   int _shake = 0;
 
   bool get _editing => widget.editing != null;
@@ -148,6 +149,21 @@ class _EntrySheetState extends State<EntrySheet> {
     final title = _name.text.trim().isEmpty ? _category : _name.text.trim();
     final base = widget.editing;
     final split = _split;
+    if (base == null && _kind == EntryKind.spent && _reimburse) {
+      // Paid on the company's behalf: not your spending; "Office owes you" until it's paid back.
+      await state.addReimbursable(
+        title: title,
+        paise: _paise,
+        category: _category,
+        at: _at ?? state.now(),
+        note: _note,
+      );
+      HapticFeedback.mediumImpact();
+      if (!mounted) return;
+      toast(context, '${rupees(_paise)} to get reimbursed · see People');
+      Navigator.pop(context);
+      return;
+    }
     if (base == null && _kind == EntryKind.spent && split != null) {
       // Shared: record the deal; your share lands in the ledger as a Spent entry automatically.
       final deal = state.buildSplit(
@@ -482,6 +498,17 @@ class _EntrySheetState extends State<EntrySheet> {
                           ),
                           PillChip(label: method.name, icon: method.icon, onTap: _pickMethod),
                           if (!_editing && _kind == EntryKind.spent)
+                            PillChip(
+                              label: 'Reimbursable',
+                              icon: Icons.work_outline_rounded,
+                              color: p.violet,
+                              selected: _reimburse,
+                              onTap: () => setState(() {
+                                _reimburse = !_reimburse;
+                                if (_reimburse) _split = null;
+                              }),
+                            ),
+                          if (!_editing && _kind == EntryKind.spent && !_reimburse)
                             PillChip(
                               label: _splitLabel(state),
                               icon: _split == null ? Icons.person_rounded : Icons.call_split_rounded,

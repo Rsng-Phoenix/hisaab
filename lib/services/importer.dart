@@ -28,6 +28,7 @@ class ImportFile {
   List<Map<String, dynamic>> get groups => _list('groups');
   List<Map<String, dynamic>> get deals => _list('deals');
   List<Map<String, dynamic>> get entries => _list('entries');
+  List<Map<String, dynamic>> get plans => _list('plans');
   Map<String, dynamic>? get profile => data['profile'] as Map<String, dynamic>?;
   Map<String, dynamic>? get plan => data['plan'] as Map<String, dynamic>?;
 }
@@ -98,6 +99,7 @@ class Importer {
           upi: (x['upi'] as String?) ?? '',
           color: (x['color'] as int?) ?? 0xFF5AB4FF,
           createdAt: now,
+          kind: (x['kind'] as String?) ?? 'person',
         ),
       );
       people++;
@@ -143,6 +145,31 @@ class Importer {
       if (d['voided'] == true) await s.setDealVoid(added, true);
       deals++;
     }
+    var plans = 0;
+    for (final x in f.plans) {
+      if (s.planById(x['id'] as String) != null) continue;
+      await s.savePlanItem(
+        PlanItem(
+          id: x['id'] as String,
+          type: PlanType.values.firstWhere((t) => t.name == x['type'], orElse: () => PlanType.payment),
+          name: x['name'] as String,
+          icon: (x['icon'] as String?) ?? 'other',
+          color: (x['color'] as int?) ?? 0xFF5AB4FF,
+          paise: x['paise'] as int,
+          cycleMonths: (x['cycle'] as int?) ?? 1,
+          nextDue: _at(x['nextDue'], now),
+          spread: (x['spread'] as bool?) ?? true,
+          category: (x['category'] as String?) ?? 'Bills',
+          createdAt: _at(x['createdAt'], now),
+          note: (x['note'] as String?) ?? '',
+          splitWith: ((x['splitWith'] as List<dynamic>?) ?? const []).cast<String>(),
+          splitGroup: x['splitGroup'] as String?,
+          renews: (x['renews'] as bool?) ?? true,
+          keep: (x['keep'] as int?) ?? 0,
+        ),
+      );
+      plans++;
+    }
     for (final e in f.entries) {
       final gid = (e['gid'] as String?) ?? newGid();
       if ((await s.history(gid)).isNotEmpty) continue;
@@ -169,6 +196,7 @@ class Importer {
       if (groups > 0) '$groups ${groups == 1 ? 'group' : 'groups'}',
       if (deals > 0) '$deals balances',
       if (entries > 0) '$entries entries',
+      if (plans > 0) '$plans bills & deposits',
     ];
     return parts.isEmpty ? 'Settings updated' : 'Added ${parts.join(', ')}';
   }

@@ -69,15 +69,30 @@ class UpcomingTab extends StatelessWidget {
                   'WiFi every 3 months, bike servicing, a game skin twice a year — add them here and Hisaab keeps money aside so they never surprise you.',
             ),
           ),
-        for (var k = 0; k < items.length; k++)
-          FadeSlideIn(
-            key: ValueKey(items[k].id),
-            index: k + 1,
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: PlanCard(item: items[k]),
+        // Sections: each shared group, then yours, then family responsibilities.
+        for (final sec in _sections(s, items)) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+            child: Row(
+              children: [
+                Icon(sec.icon, size: 17, color: sec.color),
+                const SizedBox(width: 8),
+                Expanded(child: Text(sec.title, style: ts(14, 750, p.text))),
+                Text('${rupees(sec.mine)}/period', style: ts(12, 650, p.textDim)),
+              ],
             ),
           ),
+          for (var k = 0; k < sec.items.length; k++)
+            FadeSlideIn(
+              key: ValueKey(sec.items[k].id),
+              index: k + 1,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: PlanCard(item: sec.items[k]),
+              ),
+            ),
+          const SizedBox(height: 6),
+        ],
         const SizedBox(height: 4),
         FadeSlideIn(
           index: items.length + 2,
@@ -132,6 +147,13 @@ class PlanCard extends StatelessWidget {
                   Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 700, p.text)),
                   const SizedBox(height: 2),
                   Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 650, statusColor)),
+                  if (!compact && i.shared)
+                    Text(
+                      'Your share ${rupees(i.myPaise)} · ${i.splitWith.length + 1} people',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: ts(12, 500, p.textDim),
+                    ),
                   if (!compact && i.usesSpread)
                     Text(
                       '${rupees(i.monthlyShare(s.profile.salaryDay))}/month · ${rupees(ready)} ready',
@@ -185,4 +207,49 @@ class AddButton extends StatelessWidget {
       ),
     );
   }
+}
+
+class _Section {
+  _Section(this.title, this.icon, this.color, this.items, this.mine);
+  final String title;
+  final IconData icon;
+  final Color color;
+  final List<PlanItem> items;
+  final int mine; // your set-aside / due this period
+}
+
+List<_Section> _sections(AppState s, List<PlanItem> items) {
+  final now = s.now();
+  final per = s.currentPeriod;
+  int mine(List<PlanItem> xs) => xs.fold(0, (a, i) => a + i.slot(per, now, s.entries, s.profile.salaryDay).reserve);
+  final out = <_Section>[];
+  final byGroup = <String, List<PlanItem>>{};
+  final sharedLoose = <PlanItem>[];
+  final family = <PlanItem>[];
+  final mineList = <PlanItem>[];
+  for (final i in items) {
+    if (i.splitGroup != null && s.groupById(i.splitGroup!) != null) {
+      byGroup.putIfAbsent(i.splitGroup!, () => []).add(i);
+    } else if (i.shared) {
+      sharedLoose.add(i);
+    } else if (i.category == 'Family') {
+      family.add(i);
+    } else {
+      mineList.add(i);
+    }
+  }
+  byGroup.forEach((gid, xs) {
+    final g = s.groupById(gid)!;
+    out.add(_Section(g.name, planIcon(g.icon), Color(g.color), xs, mine(xs)));
+  });
+  if (sharedLoose.isNotEmpty) {
+    out.add(_Section('Shared', Icons.people_alt_rounded, const Color(0xFF5AB4FF), sharedLoose, mine(sharedLoose)));
+  }
+  if (mineList.isNotEmpty) {
+    out.add(_Section('Mine', Icons.person_rounded, const Color(0xFF3BE3A6), mineList, mine(mineList)));
+  }
+  if (family.isNotEmpty) {
+    out.add(_Section('Family', Icons.family_restroom_rounded, const Color(0xFFF2B880), family, mine(family)));
+  }
+  return out;
 }

@@ -149,7 +149,7 @@ class AppState extends ChangeNotifier {
     }
     var committed = 0;
     for (final i in plans) {
-      if (i.isGoal) continue;
+      if (!i.isPayment) continue;
       final sl = i.slot(p, t, entries, profile.salaryDay);
       // Removed / finished items only count where a payment for them was actually logged.
       if (!i.archived || sl.paidHere > 0) committed += sl.reserve;
@@ -202,8 +202,9 @@ class AppState extends ChangeNotifier {
 
   // ---------------- plan items ----------------
 
-  List<PlanItem> get activePayments => plans.where((i) => !i.archived && !i.isGoal).toList();
+  List<PlanItem> get activePayments => plans.where((i) => !i.archived && i.isPayment).toList();
   List<PlanItem> get activeGoals => plans.where((i) => !i.archived && i.isGoal).toList();
+  List<PlanItem> get activeDeposits => plans.where((i) => !i.archived && i.isDeposit).toList();
 
   PlanItem? planById(String id) {
     for (final i in plans) {
@@ -225,6 +226,23 @@ class AppState extends ChangeNotifier {
   /// Logs the payment in the ledger (linked to the item) and moves the due date on.
   Future<Entry> markPaid(PlanItem item, {required int paise, required String method, DateTime? at}) async {
     final when = at ?? now();
+    if (item.shared) {
+      // Shared bill: you paid the whole thing; the others owe their equal parts (recorded in the group).
+      final deal = buildSplit(
+        title: item.name,
+        total: paise,
+        config: SplitConfig(payer: me, people: [me, ...item.splitWith], groupId: item.splitGroup),
+        at: when,
+        category: item.category,
+      )!;
+      await addDeal(deal, planLink: item.id, method: method);
+      await savePlanItem(
+        item.repeats
+            ? item.copyWith(nextDue: addMonths(item.nextDue, item.cycleMonths))
+            : item.copyWith(archived: true),
+      );
+      return entryForDeal(deal.gid)!;
+    }
     final saved = await add(
       Entry(
         gid: newGid(),
@@ -351,6 +369,8 @@ class AppState extends ChangeNotifier {
     for (final e in entries) {
       if (e.kind == kind && e.title.trim().toLowerCase().startsWith(key)) return e.category;
     }
+    final known = knownCategory(key);
+    if (known != null && kind == EntryKind.spent) return known;
     final hit = categoriesFor(kind).where((c) => c.name.toLowerCase().startsWith(key));
     return hit.isEmpty ? null : hit.first.name;
   }
@@ -426,6 +446,11 @@ class AppState extends ChangeNotifier {
   Future<void> saveGroup(Group g) async {
     await store.saveGroup(g);
     groups = await store.groups();
+    // Bills shared with this group re-split for everyone now in it (past payments stay as they were).
+    for (final i in plans.where((i) => i.splitGroup == g.id && !i.archived).toList()) {
+      await store.savePlan(i.copyWith(splitWith: g.members));
+    }
+    plans = await store.plans();
     notifyListeners();
   }
 
@@ -438,9 +463,64 @@ class AppState extends ChangeNotifier {
 
   Entry? entryForDeal(String gid) {
     for (final e in entries) {
-      if (e.link == 'd:$gid') return e;
+      if (e.dealId == gid || e.link == 'd:$gid') return e;
     }
     return null;
+  }
+
+  /// Deposit returned (fully or partly): logs it as money received and closes the deposit.
+  Future<void> depositBack(PlanItem item, {required int paise, DateTime? at}) async {
+    if (paise > 0) {
+      await add(
+        Entry(
+          gid: newGid(),
+          kind: EntryKind.received,
+          paise: paise,
+          title: '${item.name} back',
+          category: 'Deposit back',
+          method: 'Bank',
+          at: at ?? now(),
+          createdAt: now(),
+          link: item.id,
+        ),
+      );
+    }
+    await savePlanItem(item.copyWith(archived: true));
+  }
+
+  /// The employer / company you get reimbursed by (made on first use; rename it in People).
+  Future<String> companyId() async {
+    for (final x in people) {
+      if (x.isCompany && !x.archived) return x.id;
+    }
+    final c = Person(id: newGid(), name: 'Office', color: 0xFF5AB4FF, createdAt: now(), kind: 'company');
+    await savePerson(c);
+    return c.id;
+  }
+
+  /// You paid something the company will pay back: not your spending, "Office owes you" until received.
+  Future<Deal> addReimbursable({
+    required String title,
+    required int paise,
+    required String category,
+    required DateTime at,
+    String note = '',
+  }) async {
+    final cid = await companyId();
+    return addDeal(
+      Deal(
+        gid: newGid(),
+        title: title,
+        total: paise,
+        payer: me,
+        shares: {cid: paise},
+        mode: SplitMode.exact,
+        at: at,
+        note: note,
+        category: category,
+        createdAt: now(),
+      ),
+    );
   }
 
   /// Your balance with a person across everything (positive = they owe you).
@@ -466,10 +546,10 @@ class AppState extends ChangeNotifier {
   List<Deal> dealsInGroup(String groupId) => deals.where((d) => d.groupId == groupId).toList();
 
   /// Records a deal and, when you have a share of a split, your share as a Spent entry linked to it.
-  Future<Deal> addDeal(Deal d) async {
+  Future<Deal> addDeal(Deal d, {String? planLink, String? method}) async {
     final saved = await store.addDeal(d);
     deals = await store.currentDeals();
-    await _syncDealEntry(saved);
+    await _syncDealEntry(saved, planLink: planLink, method: method);
     notifyListeners();
     return saved;
   }
@@ -487,7 +567,7 @@ class AppState extends ChangeNotifier {
   Future<List<Deal>> dealHistory(String gid) => store.dealHistory(gid);
 
   /// Keeps "your share" in the ledger in step with the deal (spending counts only your part).
-  Future<void> _syncDealEntry(Deal d) async {
+  Future<void> _syncDealEntry(Deal d, {String? planLink, String? method}) async {
     // Opening balances / PhonePe matching lines are balances only, never your spending.
     final mine = d.kind == DealKind.split && d.category != openingCategory ? d.shareOf(me) : 0;
     final existing = entryForDeal(d.gid);
@@ -500,11 +580,12 @@ class AppState extends ChangeNotifier {
           paise: mine,
           title: d.title,
           category: d.category,
-          method: d.payer == me ? usualMethod : 'Paid by ${nameOf(d.payer)}',
+          method: d.payer == me ? (method ?? usualMethod) : 'Paid by ${nameOf(d.payer)}',
           at: d.at,
           note: d.note,
           createdAt: now(),
-          link: 'd:${d.gid}',
+          link: planLink ?? 'd:${d.gid}',
+          dealId: d.gid,
         ),
       );
       return;
@@ -588,6 +669,17 @@ class AppState extends ChangeNotifier {
     }
     for (final i in activePayments) {
       final due = dayOf(i.nextDue);
+      if (!i.renews) {
+        out.add(
+          ReminderSpec(
+            'end:${i.id}:${due.millisecondsSinceEpoch}',
+            due.subtract(const Duration(days: 7)).add(const Duration(hours: 10)),
+            '${i.name} ends in 7 days',
+            "It won't renew. Renew it or let it end.",
+          ),
+        );
+        continue;
+      }
       out.add(
         ReminderSpec(
           'p3:${i.id}:${due.millisecondsSinceEpoch}',

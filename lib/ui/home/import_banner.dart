@@ -170,6 +170,14 @@ class _ImportSheetState extends State<_ImportSheet> {
           const FieldLabel('Groups'),
           for (final g in f.groups) row(g['name'] as String, '${(g['members'] as List).length + 1} members'),
         ],
+        if (f.plans.isNotEmpty) ...[
+          const FieldLabel('Bills, subscriptions & deposits'),
+          for (final x in f.plans)
+            row(
+              x['name'] as String,
+              '${rupees(x['paise'] as int)}${(x['splitWith'] as List?)?.isNotEmpty == true ? ' ÷${(x['splitWith'] as List).length + 1}' : ''}',
+            ),
+        ],
         if (f.deals.isNotEmpty) ...[
           const FieldLabel('Balances'),
           for (final d in f.deals)

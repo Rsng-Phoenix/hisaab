@@ -14,6 +14,7 @@ import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
+import '../people/people_editors.dart' show PeoplePicker;
 import '../widgets/fields.dart';
 
 /// Add / edit an upcoming payment or a savings goal: name, icon, colour, amount, how often, next date.
@@ -38,10 +39,16 @@ class _PlanEditorState extends State<PlanEditor> {
   late DateTime _due;
   late bool _spread;
   late String _category;
+  late List<String> _with; // others sharing it
+  String? _group;
+  late bool _renews;
+  late final TextEditingController _keep;
+  late final TextEditingController _note;
   bool _iconsOpen = false;
   bool _customCycle = false;
 
   bool get _goal => widget.type == PlanType.goal;
+  bool get _deposit => widget.type == PlanType.deposit;
 
   static const _cycles = [(0, 'Once'), (1, 'Monthly'), (3, '3 months'), (6, '6 months'), (12, 'Yearly')];
 
@@ -59,12 +66,23 @@ class _PlanEditorState extends State<PlanEditor> {
     _due = i?.nextDue ?? (_goal ? addMonths(now, 6) : addMonths(DateTime(now.year, now.month, now.day), 1));
     _spread = i?.spread ?? true;
     _category = i?.category ?? 'Bills';
+    _with = [...?i?.splitWith];
+    _group = i?.splitGroup;
+    _renews = i?.renews ?? true;
+    _keep = TextEditingController(text: i == null || i.keep == 0 ? '' : paiseToTyped(i.keep));
+    _note = TextEditingController(text: i?.note ?? '');
+    if (_deposit) {
+      _icon = i?.icon ?? 'home';
+      _cycle = 0;
+    }
   }
 
   @override
   void dispose() {
     _name.dispose();
     _amount.dispose();
+    _keep.dispose();
+    _note.dispose();
     super.dispose();
   }
 
@@ -81,13 +99,17 @@ class _PlanEditorState extends State<PlanEditor> {
       icon: _icon,
       color: _color,
       paise: parsePaise(_amount.text),
-      cycleMonths: _goal ? 0 : _cycle,
+      cycleMonths: _goal || _deposit ? 0 : _cycle,
       nextDue: DateTime(_due.year, _due.month, _due.day),
-      spread: _goal ? true : _spread,
-      category: _goal ? 'Goal' : _category,
+      spread: _goal ? true : (_deposit ? false : _spread),
+      category: _goal ? 'Goal' : (_deposit ? 'Deposit' : _category),
       archived: base?.archived ?? false,
       createdAt: base?.createdAt ?? DateTime.now(),
-      note: base?.note ?? '',
+      note: _note.text.trim(),
+      splitWith: _goal ? const [] : _with,
+      splitGroup: _goal ? null : _group,
+      renews: _goal || _deposit ? true : (_cycle == 0 ? true : _renews),
+      keep: _deposit ? parsePaise(_keep.text) : 0,
     );
     AppScope.read(context).savePlanItem(item);
     Navigator.pop(context, item);
@@ -147,13 +169,15 @@ class _PlanEditorState extends State<PlanEditor> {
       cycleMonths: _cycle,
       nextDue: _due,
       spread: _spread,
+      splitWith: _with,
+      renews: _renews,
       createdAt: DateTime.now(),
     );
     final iconKeys = planIcons.keys.toList();
 
     return SheetScaffold(
       fixed: true,
-      title: widget.item == null ? (_goal ? 'New goal' : 'New upcoming payment') : 'Edit',
+      title: widget.item == null ? (_goal ? 'New goal' : (_deposit ? 'New deposit' : 'New upcoming payment')) : 'Edit',
       action: PrimaryButton(label: 'Save', icon: Icons.check_rounded, onTap: _valid ? _save : null),
       children: [
         // Live preview of the card.
@@ -184,7 +208,7 @@ class _PlanEditorState extends State<PlanEditor> {
                 style: ts(17, 700, p.text),
                 decoration: InputDecoration(
                   counterText: '',
-                  hintText: _goal ? 'e.g. New phone' : 'e.g. WiFi, Bike service',
+                  hintText: _goal ? 'e.g. New phone' : (_deposit ? 'e.g. Room deposit' : 'e.g. WiFi, Bike service'),
                 ),
               ),
             ),
@@ -248,9 +272,42 @@ class _PlanEditorState extends State<PlanEditor> {
               ),
           ],
         ),
-        FieldLabel(_goal ? 'Target amount' : 'Amount each time'),
-        MoneyField(controller: _amount, onChanged: (_) => setState(() {}), big: true),
+        FieldLabel(_goal ? 'Target amount' : (_deposit ? 'Deposit paid (total)' : 'Amount each time (whole bill)')),
+        MoneyField(controller: _amount, onChanged: (_) => setState(() {}), big: true, gst: !_goal && !_deposit),
         if (!_goal) ...[
+          const FieldLabel('Shared with'),
+          _SharePicker(
+            group: _group,
+            people: _with,
+            onChanged: (g, ppl) => setState(() {
+              _group = g;
+              _with = ppl;
+            }),
+          ),
+          if (_with.isNotEmpty && amount > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              _deposit
+                  ? 'Split ${_with.length + 1} ways: ${rupees(amount ~/ (_with.length + 1))} is yours.'
+                  : 'Split ${_with.length + 1} ways: you set aside only your ${rupees(((amount / (_with.length + 1) / 100).ceil()) * 100)}. Mark paid records the rest as owed to you.',
+              style: ts(12.5, 650, p.mint, height: 1.4),
+            ),
+          ],
+        ],
+        if (_deposit) ...[
+          const FieldLabel('Kept when you leave (optional)'),
+          MoneyField(controller: _keep, onChanged: (_) => setState(() {}), hint: 'e.g. one month rent'),
+          const FieldLabel('Notes'),
+          TextField(
+            controller: _note,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            style: ts(14.5, 600, p.text),
+            decoration: const InputDecoration(hintText: 'e.g. With the room owner. 2 months notice before leaving.'),
+          ),
+        ],
+        if (!_goal && !_deposit) ...[
           const FieldLabel('How often'),
           Wrap(
             spacing: 8,
@@ -296,14 +353,25 @@ class _PlanEditorState extends State<PlanEditor> {
             ),
           ],
         ],
-        FieldLabel(_goal ? 'Reach it by' : 'Next payment on'),
+        FieldLabel(_goal ? 'Reach it by' : (_deposit ? 'Paid on' : (_renews ? 'Next payment on' : 'Ends on'))),
         PillChip(
           label: DateFormat('EEE, d MMM y').format(_due),
           icon: Icons.event_rounded,
           selected: true,
           onTap: _pickDate,
         ),
-        if (!_goal && _cycle != 1) ...[
+        if (!_goal && !_deposit && _cycle != 0) ...[
+          const SizedBox(height: 14),
+          SwitchRow(
+            title: 'Renews',
+            sub: _renews
+                ? 'Comes back every ${_cycle == 1 ? 'month' : '$_cycle months'}'
+                : 'Prepaid and ends on that date. Nothing to save; a reminder 7 days before.',
+            value: _renews,
+            onChanged: (v) => setState(() => _renews = v),
+          ),
+        ],
+        if (!_goal && !_deposit && _cycle != 1 && _renews) ...[
           const SizedBox(height: 14),
           SwitchRow(
             title: 'Save up for it every month',
@@ -316,7 +384,7 @@ class _PlanEditorState extends State<PlanEditor> {
             onChanged: (v) => setState(() => _spread = v),
           ),
         ],
-        if (!_goal) ...[
+        if (!_goal && !_deposit) ...[
           const FieldLabel('When paid, log it under'),
           Align(
             alignment: Alignment.centerLeft,
@@ -337,6 +405,59 @@ class _PlanEditorState extends State<PlanEditor> {
           ),
         ],
         const SizedBox(height: 8),
+      ],
+    );
+  }
+}
+
+/// Pick a group (everyone in it shares, and it follows the group if people join) or individual people.
+class _SharePicker extends StatelessWidget {
+  const _SharePicker({required this.group, required this.people, required this.onChanged});
+  final String? group;
+  final List<String> people;
+  final void Function(String? group, List<String> people) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final p = context.pal;
+    final groups = s.activeGroups;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            PillChip(
+              dense: true,
+              label: 'Just me',
+              icon: Icons.person_rounded,
+              selected: people.isEmpty,
+              onTap: () => onChanged(null, const []),
+            ),
+            for (final g in groups)
+              PillChip(
+                dense: true,
+                label: '${g.name} · ${g.everyone.length}',
+                icon: planIcon(g.icon),
+                color: Color(g.color),
+                selected: group == g.id,
+                onTap: () => onChanged(g.id, g.members),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text('or pick people', style: ts(12, 600, p.textFaint)),
+        const SizedBox(height: 6),
+        PeoplePicker(
+          selected: people.toSet(),
+          onToggle: (id) {
+            final next = [...people];
+            next.contains(id) ? next.remove(id) : next.add(id);
+            onChanged(null, next);
+          },
+        ),
       ],
     );
   }

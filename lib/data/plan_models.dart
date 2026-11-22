@@ -1,7 +1,9 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import 'dart:convert';
 
-enum PlanType { payment, goal }
+/// payment: bills / subscriptions / things you save up for. goal: saving towards a target.
+/// deposit: money parked somewhere that comes back (room deposit, water purifier deposit).
+enum PlanType { payment, goal, deposit }
 
 /// Something you pay again and again (WiFi every 3 months, bike service, a game skin twice a year)
 /// or a one-off thing you are saving up for (goal). Plan items are settings, not ledger rows:
@@ -22,6 +24,10 @@ class PlanItem {
     this.archived = false,
     required this.createdAt,
     this.note = '',
+    this.splitWith = const [],
+    this.splitGroup,
+    this.renews = true,
+    this.keep = 0,
   });
 
   final String id;
@@ -44,8 +50,38 @@ class PlanItem {
   final DateTime createdAt;
   final String note;
 
+  /// Other people sharing this bill / deposit equally with you (empty = only you).
+  final List<String> splitWith;
+
+  /// Group the shared bill belongs to (payments get recorded in that group).
+  final String? splitGroup;
+
+  /// false = prepaid plan that simply ends on [nextDue] (no renewal, nothing to save for).
+  final bool renews;
+
+  /// Deposits: how much of it the other side keeps when you leave (e.g. one month's rent).
+  final int keep;
+
+  /// Deposits: what comes back to you (after [keep], your equal share).
+  int get myRefund {
+    final back = paise - keep;
+    if (back <= 0) return 0;
+    final n = splitWith.length + 1;
+    return back ~/ n;
+  }
+
   bool get repeats => cycleMonths > 0;
   bool get isGoal => type == PlanType.goal;
+  bool get isDeposit => type == PlanType.deposit;
+  bool get isPayment => type == PlanType.payment;
+  bool get shared => splitWith.isNotEmpty;
+
+  /// Your part of the amount when it's shared equally (rounded up to the rupee).
+  int get myPaise {
+    if (splitWith.isEmpty) return paise;
+    final n = splitWith.length + 1;
+    return ((paise / n / 100).ceil()) * 100;
+  }
 
   PlanItem copyWith({
     PlanType? type,
@@ -59,6 +95,11 @@ class PlanItem {
     String? category,
     bool? archived,
     String? note,
+    List<String>? splitWith,
+    String? splitGroup,
+    bool clearSplitGroup = false,
+    bool? renews,
+    int? keep,
   }) => PlanItem(
     id: id,
     type: type ?? this.type,
@@ -73,6 +114,10 @@ class PlanItem {
     archived: archived ?? this.archived,
     createdAt: createdAt,
     note: note ?? this.note,
+    splitWith: splitWith ?? this.splitWith,
+    splitGroup: clearSplitGroup ? null : (splitGroup ?? this.splitGroup),
+    renews: renews ?? this.renews,
+    keep: keep ?? this.keep,
   );
 
   Map<String, Object?> toRow() => {
@@ -89,11 +134,15 @@ class PlanItem {
     'archived': archived ? 1 : 0,
     'created_at': createdAt.millisecondsSinceEpoch,
     'note': note,
+    'split_with': jsonEncode(splitWith),
+    'split_group': splitGroup,
+    'renews': renews ? 1 : 0,
+    'keep': keep,
   };
 
   static PlanItem fromRow(Map<String, Object?> r) => PlanItem(
     id: r['id'] as String,
-    type: (r['type'] as String) == 'goal' ? PlanType.goal : PlanType.payment,
+    type: PlanType.values.firstWhere((t) => t.name == r['type'], orElse: () => PlanType.payment),
     name: r['name'] as String,
     icon: r['icon'] as String,
     color: r['color'] as int,
@@ -105,6 +154,12 @@ class PlanItem {
     archived: (r['archived'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
     note: r['note'] as String,
+    splitWith: r['split_with'] == null
+        ? const []
+        : (jsonDecode(r['split_with'] as String) as List<dynamic>).cast<String>(),
+    splitGroup: r['split_group'] as String?,
+    renews: (r['renews'] as int? ?? 1) == 1,
+    keep: r['keep'] as int? ?? 0,
   );
 }
 

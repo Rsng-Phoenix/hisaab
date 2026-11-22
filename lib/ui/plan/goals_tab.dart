@@ -82,6 +82,32 @@ class GoalsTab extends StatelessWidget {
             onTap: () => showPlanEditor(context, type: PlanType.goal),
           ),
         ),
+        const SizedBox(height: 22),
+        FadeSlideIn(index: goals.length + 2, child: const SectionTitle('Deposits · money that comes back')),
+        for (var k = 0; k < s.activeDeposits.length; k++)
+          FadeSlideIn(
+            key: ValueKey(s.activeDeposits[k].id),
+            index: goals.length + 3 + k,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: _DepositCard(item: s.activeDeposits[k]),
+            ),
+          ),
+        if (s.activeDeposits.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+            child: Text(
+              'Coming back to you: ${rupees(s.activeDeposits.fold<int>(0, (a, d) => a + d.myRefund))}',
+              style: ts(13, 700, p.mint),
+            ),
+          ),
+        FadeSlideIn(
+          index: goals.length + 4 + s.activeDeposits.length,
+          child: AddButton(
+            label: 'Add deposit',
+            onTap: () => showPlanEditor(context, type: PlanType.deposit),
+          ),
+        ),
       ],
     );
   }
@@ -130,6 +156,61 @@ class _GoalCard extends StatelessWidget {
               ),
             ),
             Text('${(ratio * 100).clamp(0, 999).round()}%', style: ts(17, 800, color)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DepositCard extends StatelessWidget {
+  const _DepositCard({required this.item});
+  final PlanItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    final i = item;
+    final color = Color(i.color);
+    return Pressable(
+      scale: .98,
+      onTap: () => showPlanItem(context, i),
+      child: Panel(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(color: color.withValues(alpha: .16), borderRadius: BorderRadius.circular(16)),
+              child: Icon(planIcon(i.icon), color: color),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 700, p.text)),
+                  Text(
+                    [
+                      'Paid ${rupees(i.paise)}',
+                      if (i.keep > 0) '${rupees(i.keep)} kept',
+                      if (i.shared) '${i.splitWith.length + 1} people',
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: ts(12.5, 600, p.textDim),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(rupees(i.myRefund), style: ts(15, 800, p.mint, tabular: true)),
+                Text('back to you', style: ts(11.5, 600, p.textFaint)),
+              ],
+            ),
           ],
         ),
       ),

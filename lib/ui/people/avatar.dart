@@ -32,7 +32,9 @@ class PersonAvatar extends StatelessWidget {
         color: color.withValues(alpha: .18),
         border: ring ? Border.all(color: p.surface, width: 2.5) : Border.all(color: color.withValues(alpha: .45)),
       ),
-      child: Text(letter, style: ts(size * .42, 800, color)),
+      child: person != null && person.isCompany
+          ? Icon(Icons.work_rounded, size: size * .5, color: color)
+          : Text(letter, style: ts(size * .42, 800, color)),
     );
   }
 }

@@ -31,6 +31,7 @@ class Entry {
     this.voided = false,
     required this.createdAt,
     this.link,
+    this.dealId,
   });
 
   final int? rowId;
@@ -51,6 +52,9 @@ class Entry {
   /// Id of the plan item (upcoming payment / goal) this entry pays or saves towards.
   final String? link;
 
+  /// The shared deal this entry is your share of (when it also pays a plan item, [link] holds the plan id).
+  final String? dealId;
+
   bool get edited => rev > 1;
 
   /// Signed effect on "money left": spent and moved-to-savings reduce it, received adds.
@@ -70,6 +74,7 @@ class Entry {
     bool? voided,
     String? link,
     bool clearLink = false,
+    String? dealId,
   }) {
     return Entry(
       rowId: rowId,
@@ -87,6 +92,7 @@ class Entry {
       voided: voided ?? this.voided,
       createdAt: createdAt,
       link: clearLink ? null : (link ?? this.link),
+      dealId: dealId ?? this.dealId,
     );
   }
 
@@ -106,6 +112,7 @@ class Entry {
     'created_at': createdAt.millisecondsSinceEpoch,
     'current': 1,
     'link_id': link,
+    'deal_id': dealId,
   };
 
   static Entry fromRow(Map<String, Object?> r) => Entry(
@@ -124,6 +131,7 @@ class Entry {
     voided: (r['voided'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
     link: r['link_id'] as String?,
+    dealId: r['deal_id'] as String?,
   );
 
   /// Human list of what changed between two revisions (for the history view).

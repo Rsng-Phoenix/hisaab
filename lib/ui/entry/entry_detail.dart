@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../data/categories.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
+import '../../data/people_models.dart';
 import '../../data/plan_models.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
@@ -86,10 +87,10 @@ class EntryDetail extends StatelessWidget {
               ).copyWith(decoration: e.voided ? TextDecoration.lineThrough : null),
             ),
           ),
-          if (e.link != null && e.link!.startsWith('d:') && state.dealByGid(e.link!.substring(2)) != null) ...[
+          if (_dealOf(state, e) != null) ...[
             const SizedBox(height: 16),
             Pressable(
-              onTap: () => showDealDetail(context, state.dealByGid(e.link!.substring(2))!),
+              onTap: () => showDealDetail(context, _dealOf(state, e)!),
               child: Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(color: p.sky.withValues(alpha: .10), borderRadius: BorderRadius.circular(16)),
@@ -99,7 +100,7 @@ class EntryDetail extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Your share of a ${rupees(state.dealByGid(e.link!.substring(2))!.total)} split · edit or void it there',
+                        'Your share of a ${rupees(_dealOf(state, e)!.total)} split · edit or void it there',
                         style: ts(13, 650, p.text),
                       ),
                     ),
@@ -363,4 +364,10 @@ class _History extends StatelessWidget {
       },
     );
   }
+}
+
+/// The split this entry is your share of (new entries carry dealId; older ones a 'd:' link).
+Deal? _dealOf(AppState s, Entry e) {
+  final gid = e.dealId ?? (e.link != null && e.link!.startsWith('d:') ? e.link!.substring(2) : null);
+  return gid == null ? null : s.dealByGid(gid);
 }

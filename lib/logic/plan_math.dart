@@ -25,7 +25,7 @@ DateTime dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
 /// Rounds paise up to whole rupees (set-asides read better as ₹590 than ₹589.67).
 int ceilRupee(int paise) => ((paise + 99) ~/ 100) * 100;
 
-enum DueState { covered, setAside, due, overdue, none }
+enum DueState { covered, setAside, due, overdue, ends, none }
 
 /// What a payment item means for one period.
 class PlanSlot {
@@ -43,7 +43,8 @@ extension PlanItemMath on PlanItem {
   /// When the previous payment happened (or would have), for repeating items.
   DateTime? get lastPaid => repeats ? addMonths(nextDue, -cycleMonths) : null;
 
-  bool get usesSpread => spread && cycleMonths != 1;
+  /// Saving up a little each month (not for monthly bills, not for plans that simply end).
+  bool get usesSpread => spread && cycleMonths != 1 && renews;
 
   String get cycleLabel => switch (cycleMonths) {
     0 => 'once',
@@ -73,8 +74,8 @@ extension PlanItemMath on PlanItem {
 
   /// Monthly set-aside towards the next payment.
   int monthlyShare(int salaryDay) {
-    if (!usesSpread) return paise;
-    return ceilRupee(paise ~/ periodsToSave(salaryDay));
+    if (!usesSpread) return myPaise;
+    return ceilRupee(myPaise ~/ periodsToSave(salaryDay));
   }
 
   /// How much is set aside towards the next payment by [now] (spread items; current period counted).
@@ -83,7 +84,7 @@ extension PlanItemMath on PlanItem {
     final cur = Period.containing(now, salaryDay).start;
     final n = periodsToSave(salaryDay);
     final elapsed = (monthIndex(cur) - monthIndex(_firstSavingPeriod(salaryDay)) + 1).clamp(0, n);
-    return (monthlyShare(salaryDay) * elapsed).clamp(0, paise);
+    return (monthlyShare(salaryDay) * elapsed).clamp(0, myPaise);
   }
 
   /// The same item as it will look after the payments due before [p] are made (for "coming months").
@@ -104,6 +105,13 @@ extension PlanItemMath on PlanItem {
     final current = p.contains(now);
     final overdue = dayOf(nextDue).isBefore(today);
 
+    if (!renews) {
+      // Prepaid plan that just ends: covered until then, nothing to save, nothing due.
+      if (p.contains(nextDue)) return PlanSlot(DueState.ends, 0, paidHere: paid);
+      if (!p.start.isAfter(nextDue)) return PlanSlot(DueState.covered, 0, paidHere: paid);
+      return PlanSlot(DueState.none, 0, paidHere: paid);
+    }
+
     if (usesSpread) {
       // Spread items reserve a steady share in every saving period up to (and including) the due one.
       final share = monthlyShare(salaryDay);
@@ -120,8 +128,8 @@ extension PlanItemMath on PlanItem {
     }
 
     // Pay-when-due items: the whole amount lands in the period it's due (or was paid).
-    if (overdue && current) return PlanSlot(DueState.overdue, paise + paid, paidHere: paid);
-    if (p.contains(nextDue)) return PlanSlot(DueState.due, paise + paid, paidHere: paid);
+    if (overdue && current) return PlanSlot(DueState.overdue, myPaise + paid, paidHere: paid);
+    if (p.contains(nextDue)) return PlanSlot(DueState.due, myPaise + paid, paidHere: paid);
     if (paid > 0) return PlanSlot(DueState.due, paid, paidHere: paid);
     final lp = lastPaid;
     if (lp != null && cycleMonths > 1 && !p.end.isAfter(nextDue) && p.end.isAfter(lp)) {

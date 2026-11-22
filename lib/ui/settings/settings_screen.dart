@@ -9,7 +9,7 @@ import '../../theme/theme.dart';
 import '../widgets/brand.dart';
 import '../widgets/common.dart';
 
-const appVersion = '1.4.1';
+const appVersion = '1.5.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {

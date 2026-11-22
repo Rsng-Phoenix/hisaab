@@ -14,6 +14,7 @@ class Category {
 const categories = <Category>[
   Category('Food', Icons.restaurant_rounded, Color(0xFFFF8A5B)),
   Category('Groceries', Icons.local_grocery_store_rounded, Color(0xFF7BD389)),
+  Category('Quick commerce', Icons.delivery_dining_rounded, Color(0xFFFFB020)),
   Category('Travel', Icons.directions_car_filled_rounded, Color(0xFF5AB4FF)),
   Category('Shopping', Icons.shopping_bag_rounded, Color(0xFFFF6FB5)),
   Category('Bills', Icons.receipt_long_rounded, Color(0xFFFFC857)),
@@ -40,11 +41,56 @@ const categories = <Category>[
   Category('Emergency fund', Icons.shield_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.moved}),
   Category('Carried over', Icons.redo_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received, EntryKind.spent}),
   Category('Goal', Icons.flag_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
+  Category('Deposit back', Icons.assignment_return_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received}),
+  Category('Family support', Icons.family_restroom_rounded, Color(0xFFF2B880), kinds: {EntryKind.received}),
   Category(openingCategory, Icons.history_edu_rounded, Color(0xFF9099A8), kinds: {}),
 ];
 
 /// Balances brought in from before Hisaab (PhonePe, old loans). They never count as this period's money.
 const openingCategory = 'Opening balance';
+
+/// Names that always mean a category, before you've taught Hisaab anything.
+const _known = <String, String>{
+  'blinkit': 'Quick commerce',
+  'zepto': 'Quick commerce',
+  'instamart': 'Quick commerce',
+  'swiggy instamart': 'Quick commerce',
+  'bigbasket': 'Quick commerce',
+  'amazon now': 'Quick commerce',
+  'flipkart minutes': 'Quick commerce',
+  'swiggy': 'Food',
+  'zomato': 'Food',
+  'district': 'Food',
+  'dominos': 'Food',
+  'kfc': 'Food',
+  'uber': 'Travel',
+  'ola': 'Travel',
+  'rapido': 'Travel',
+  'porter': 'Travel',
+  'petrol': 'Fuel',
+  'netflix': 'Subscriptions',
+  'prime': 'Subscriptions',
+  'youtube': 'Subscriptions',
+  'apollo': 'Health',
+  'pharmacy': 'Health',
+  'rent': 'Rent',
+  'electricity': 'Bills',
+  'wifi': 'Bills',
+};
+
+/// Category for a well-known name ("blinkit order" -> Quick commerce), or null.
+String? knownCategory(String title) {
+  final t = title.toLowerCase();
+  String? best;
+  var len = 0;
+  _known.forEach((k, v) {
+    if (t.contains(k) && k.length > len) {
+      best = v;
+      len = k.length;
+    }
+  });
+  return best;
+}
 
 Category categoryNamed(String name) =>
     categories.firstWhere((c) => c.name == name, orElse: () => categories.firstWhere((c) => c.name == 'Other'));
