@@ -47,3 +47,4 @@ app.*.map.json
 # screenshots rendered by test/screens_test.dart (review only)
 /test/goldens/
 /release/
+/test/failures/
