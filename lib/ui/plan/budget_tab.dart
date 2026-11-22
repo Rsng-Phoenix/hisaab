@@ -32,7 +32,9 @@ class _BudgetTabState extends State<BudgetTab> {
     final room = (pic.moneyIn - pic.committed).clamp(0, 1 << 40);
     final save = (_dragSave?.round() ?? s.plan.saveTarget).clamp(0, room);
     final free = pic.moneyIn - pic.committed - (pic.saved > save ? pic.saved : save) - pic.withPeople;
-    final perDay = pic.daysTotal == 0 ? 0 : free ~/ pic.daysTotal;
+    // Same numbers as Home: what is left after spending so far, and that spread over the days left.
+    final left = free - pic.spent;
+    final perDay = pic.daysLeft <= 0 ? 0 : (left < 0 ? 0 : left ~/ pic.daysLeft);
     final budgets = s.budgets(period);
 
     return ListView(
@@ -62,23 +64,27 @@ class _BudgetTabState extends State<BudgetTab> {
                   _Step(
                     icon: Icons.people_alt_rounded,
                     color: p.violet,
-                    label: pic.withPeople > 0 ? 'Lent to people (comes back)' : 'Paid for by others',
+                    label: pic.withPeople > 0 ? 'With people (comes back)' : 'Others paid for you',
                     value: -pic.withPeople,
                   ),
+                _Step(icon: Icons.shopping_bag_rounded, color: p.coral, label: 'Spent so far', value: -pic.spent),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Divider(color: p.line),
                 ),
                 Row(
                   children: [
-                    Expanded(child: Text('Free to spend', style: ts(15, 750, p.text))),
-                    CountUpMoney(free, ms: 400, style: ts(20, 800, free < 0 ? p.coral : p.text, tabular: true)),
+                    Expanded(child: Text(left < 0 ? 'Over plan by' : 'Left to spend', style: ts(15, 750, p.text))),
+                    CountUpMoney(left.abs(), ms: 400, style: ts(20, 800, left < 0 ? p.coral : p.text, tabular: true)),
                   ],
                 ),
                 const SizedBox(height: 2),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: Text('≈ ${rupees(perDay ~/ 100 * 100)} a day', style: ts(12.5, 650, p.mint)),
+                  child: Text(
+                    pic.daysLeft > 0 ? '≈ ${rupees(perDay ~/ 100 * 100)} a day for ${pic.daysLeft} days' : '',
+                    style: ts(12.5, 650, p.mint),
+                  ),
                 ),
               ],
             ),
@@ -94,7 +100,7 @@ class _BudgetTabState extends State<BudgetTab> {
                 Text('Spend or save what\'s left', style: ts(15, 700, p.text)),
                 const SizedBox(height: 4),
                 Text(
-                  'Slide to choose how much of ${rupees(room)} you save this month.',
+                  'After bills you have ${rupees(room)} this month. Slide to choose how much of it to save.',
                   style: ts(12.5, 500, p.textDim),
                 ),
                 const SizedBox(height: 14),

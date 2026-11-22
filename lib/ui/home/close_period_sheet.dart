@@ -22,7 +22,8 @@ class _CloseSheet extends StatefulWidget {
 }
 
 class _CloseSheetState extends State<_CloseSheet> {
-  String _action = 'carry';
+  // Nothing moves unless you choose it.
+  String _action = 'none';
 
   @override
   Widget build(BuildContext context) {
@@ -145,12 +146,12 @@ class _CloseSheetState extends State<_CloseSheet> {
         ],
         const FieldLabel('Money left over'),
         if (good) ...[
-          option('carry', Icons.redo_rounded, 'Carry it into next month', 'Adds ${rupees(left)} to next period'),
-          option('save', Icons.savings_rounded, 'Move it to savings', 'Logged as saved this period'),
-          option('none', Icons.do_not_disturb_on_outlined, 'Just close it', 'Next period starts from your income only'),
+          option('carry', Icons.redo_rounded, 'Carry it into next month', 'Adds ${rupees(left)} to next month'),
+          option('save', Icons.savings_rounded, 'Move it to savings', 'Logged as saved this month'),
+          option('none', Icons.do_not_disturb_on_outlined, 'Just close it', 'Next month starts from your income only'),
         ] else ...[
-          option('carry', Icons.redo_rounded, 'Take it from next month', 'Next period starts ${rupees(-left)} lower'),
-          option('none', Icons.do_not_disturb_on_outlined, 'Just close it', 'Next period starts from your income only'),
+          option('carry', Icons.redo_rounded, 'Take it from next month', 'Next month starts ${rupees(-left)} lower'),
+          option('none', Icons.do_not_disturb_on_outlined, 'Just close it', 'Next month starts from your income only'),
         ],
         const SizedBox(height: 4),
         Text(

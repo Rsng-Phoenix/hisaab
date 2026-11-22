@@ -243,15 +243,15 @@ class EntryDetail extends StatelessWidget {
             child: Column(
               children: [
                 _Fact(Icons.event_rounded, 'When', DateFormat('EEE, d MMM y · h:mm a').format(e.at)),
-                _Fact(methodNamed(e.method).icon, 'Paid via', e.method),
+                _Fact(methodNamed(e.method).icon, 'Paid via', e.method, last: e.remindAt == null && e.note.isEmpty),
                 if (e.remindAt != null)
                   _Fact(
                     Icons.notifications_active_rounded,
                     'Reminder',
                     DateFormat('EEE, d MMM · h:mm a').format(e.remindAt!),
+                    last: e.note.isEmpty,
                   ),
-                if (e.note.isNotEmpty) _Fact(Icons.sticky_note_2_outlined, 'Note', e.note),
-                _Fact(Icons.tag_rounded, 'Ledger id', '${e.gid} · rev ${e.rev}', last: true),
+                if (e.note.isNotEmpty) _Fact(Icons.sticky_note_2_outlined, 'Note', e.note, last: true),
               ],
             ),
           ),

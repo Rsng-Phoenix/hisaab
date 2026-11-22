@@ -190,10 +190,7 @@ class IncomeTab extends StatelessWidget {
                   onChanged: (d) => s.saveProfile(s.profile.copyWith(salaryDay: d)),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  'Your periods run from this day to the day before it next month.',
-                  style: ts(12, 500, p.textFaint),
-                ),
+                Text('Your month runs from this day to the day before it next month.', style: ts(12, 500, p.textFaint)),
               ],
             ),
           ),

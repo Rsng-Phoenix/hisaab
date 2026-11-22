@@ -60,6 +60,10 @@ class _EntrySheetState extends State<EntrySheet> {
   String? _link; // plan item this entry pays (spent) or saves towards (moved)
   SplitConfig? _split; // shared with people (new Spent entries only)
   bool _reimburse = false; // paid for the company, coming back
+  bool _more = false; // "More" chips opened
+
+  /// Extra chips show when asked for, or when one of them is already set (editing, presets).
+  bool get _showMore => _more || _reimburse || _important || _remindAt != null || _note.isNotEmpty || _link != null;
   int _shake = 0;
 
   bool get _editing => widget.editing != null;
@@ -470,7 +474,7 @@ class _EntrySheetState extends State<EntrySheet> {
                           hintText: switch (_kind) {
                             EntryKind.spent => 'What was it for?',
                             EntryKind.received => 'Where did it come from?',
-                            EntryKind.moved => 'Moved where?',
+                            EntryKind.moved => 'Saved where?',
                           },
                           prefixIcon: Icon(Icons.edit_rounded, size: 18, color: p.textFaint),
                         ),
@@ -497,17 +501,6 @@ class _EntrySheetState extends State<EntrySheet> {
                             onTap: _pickWhen,
                           ),
                           PillChip(label: method.name, icon: method.icon, onTap: _pickMethod),
-                          if (!_editing && _kind == EntryKind.spent)
-                            PillChip(
-                              label: 'Reimbursable',
-                              icon: Icons.work_outline_rounded,
-                              color: p.violet,
-                              selected: _reimburse,
-                              onTap: () => setState(() {
-                                _reimburse = !_reimburse;
-                                if (_reimburse) _split = null;
-                              }),
-                            ),
                           if (!_editing && _kind == EntryKind.spent && !_reimburse)
                             PillChip(
                               label: _splitLabel(state),
@@ -524,47 +517,82 @@ class _EntrySheetState extends State<EntrySheet> {
                                 setState(() => _split = c.people.isEmpty ? null : c);
                               },
                             ),
-                          _BumpOnChange(
-                            value: _important,
-                            child: PillChip(
-                              label: _important ? 'Starred' : 'Star',
-                              icon: _important ? Icons.star_rounded : Icons.star_outline_rounded,
-                              color: p.amber,
-                              selected: _important,
-                              onTap: () => setState(() => _important = !_important),
-                            ),
-                          ),
-                          PillChip(
-                            label: _remindAt == null ? 'Remind' : _fmtWhen(_remindAt!, state.now()),
-                            icon: _remindAt == null
-                                ? Icons.notifications_none_rounded
-                                : Icons.notifications_active_rounded,
-                            color: p.violet,
-                            selected: _remindAt != null,
-                            onTap: _pickRemind,
-                          ),
-                          PillChip(
-                            label: _note.isEmpty ? 'Note' : _note,
-                            icon: Icons.sticky_note_2_outlined,
-                            selected: _note.isNotEmpty,
-                            color: p.sky,
-                            onTap: _editNote,
-                          ),
-                          if (_kind != EntryKind.received &&
-                              (_kind == EntryKind.moved ? state.activeGoals : state.activePayments).isNotEmpty)
-                            Builder(
-                              builder: (context) {
-                                final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
-                                return PillChip(
-                                  label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
-                                  icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
-                                  color: linked == null ? null : Color(linked.color),
-                                  selected: linked != null,
-                                  onTap: _pickLink,
-                                );
-                              },
+                          if (!_showMore)
+                            PillChip(
+                              label: 'More',
+                              icon: Icons.more_horiz_rounded,
+                              onTap: () => setState(() => _more = true),
                             ),
                         ],
+                      ),
+                      // Less-used options stay folded until asked for (or already set).
+                      AnimatedSize(
+                        duration: context.motion(220),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: !_showMore
+                            ? const SizedBox(width: double.infinity)
+                            : Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    _BumpOnChange(
+                                      value: _important,
+                                      child: PillChip(
+                                        label: _important ? 'Starred' : 'Star',
+                                        icon: _important ? Icons.star_rounded : Icons.star_outline_rounded,
+                                        color: p.amber,
+                                        selected: _important,
+                                        onTap: () => setState(() => _important = !_important),
+                                      ),
+                                    ),
+                                    PillChip(
+                                      label: _remindAt == null ? 'Remind' : _fmtWhen(_remindAt!, state.now()),
+                                      icon: _remindAt == null
+                                          ? Icons.notifications_none_rounded
+                                          : Icons.notifications_active_rounded,
+                                      color: p.violet,
+                                      selected: _remindAt != null,
+                                      onTap: _pickRemind,
+                                    ),
+                                    PillChip(
+                                      label: _note.isEmpty ? 'Note' : _note,
+                                      icon: Icons.sticky_note_2_outlined,
+                                      selected: _note.isNotEmpty,
+                                      color: p.sky,
+                                      onTap: _editNote,
+                                    ),
+                                    if (_kind != EntryKind.received &&
+                                        (_kind == EntryKind.moved ? state.activeGoals : state.activePayments)
+                                            .isNotEmpty)
+                                      Builder(
+                                        builder: (context) {
+                                          final linked = _linkFor(state, _kind) == null ? null : state.planById(_link!);
+                                          return PillChip(
+                                            label: linked?.name ?? (_kind == EntryKind.moved ? 'Goal' : 'Upcoming'),
+                                            icon: linked == null ? Icons.link_rounded : planIcon(linked.icon),
+                                            color: linked == null ? null : Color(linked.color),
+                                            selected: linked != null,
+                                            onTap: _pickLink,
+                                          );
+                                        },
+                                      ),
+                                    if (!_editing && _kind == EntryKind.spent)
+                                      PillChip(
+                                        label: 'Reimbursable',
+                                        icon: Icons.work_outline_rounded,
+                                        color: p.violet,
+                                        selected: _reimburse,
+                                        onTap: () => setState(() {
+                                          _reimburse = !_reimburse;
+                                          if (_reimburse) _split = null;
+                                        }),
+                                      ),
+                                  ],
+                                ),
+                              ),
                       ),
                       const SizedBox(height: 10),
                     ],

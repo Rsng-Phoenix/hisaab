@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/people_models.dart';
+import 'package:hisaab/data/plan_icons.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/period.dart';
@@ -85,8 +86,10 @@ void main() {
 
   group('state', () {
     late AppState s;
+    var today = now; // some tests move the clock
     setUp(() async {
-      s = AppState(MemoryLedgerStore(), clock: () => now);
+      today = now;
+      s = AppState(MemoryLedgerStore(), clock: () => today);
       await s.load();
       await s.saveProfile(s.profile.copyWith(monthlyPaise: 8500000, salaryDay: 1, onboarded: true));
       await s.saveMoneyPlan(s.plan.copyWith(saveTarget: 1000000));
@@ -157,7 +160,19 @@ void main() {
       expect(s.periodToClose, isNull);
     });
 
+    test('close card shows only in the first days of the month, and hides after "Not now"', () async {
+      await s.saveProfile(s.profile.copyWith(since: DateTime(2026, 10, 1)));
+      await s.add(spend(1000, at: DateTime(2026, 10, 5)));
+      expect(s.periodToClose, isNull); // 22 Nov: too late to ask
+      today = DateTime(2026, 11, 4, 12);
+      final oct = s.periodToClose;
+      expect(oct, isNotNull);
+      await s.closeLater(oct!);
+      expect(s.periodToClose, isNull);
+    });
+
     test('closing a period carries the leftover and locks it', () async {
+      today = DateTime(2026, 11, 4, 12);
       await s.saveProfile(s.profile.copyWith(since: DateTime(2026, 10, 1)));
       await s.add(spend(1000, at: DateTime(2026, 10, 5)));
       final oct = s.currentPeriod.shift(-1, 1);
@@ -267,5 +282,14 @@ void main() {
       expect(s.people.where((p) => p.isCompany), hasLength(1));
       expect(s.picture(s.currentPeriod).spent, 0);
     });
+  });
+
+  test('icon is picked from the name', () {
+    expect(iconForName('ACT WiFi'), 'wifi');
+    expect(iconForName('Bike service'), 'service');
+    expect(iconForName('Room rent'), 'home');
+    expect(iconForName('YouTube Premium'), 'movie');
+    expect(iconForName('Livpure'), 'water');
+    expect(iconForName('Something new'), isNull);
   });
 }

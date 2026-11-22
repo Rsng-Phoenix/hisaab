@@ -17,7 +17,7 @@ import '../state/app_state.dart';
 ///
 /// Columns: Date, Time, Type, Name, Amount, Category, Paid via, Note, Starred, Person, Split with, Paid by,
 ///          Your share, Group, Status
-/// Types:   Spent, Received, Moved (your own money)
+/// Types:   Spent, Received, Saved (moved to your savings)
 ///          Lent, Borrowed, Got back, Paid back (money with one Person)
 ///          A Spent row with "Split with" (names separated by ;) is a shared bill: Amount = whole bill,
 ///          Paid by = You or a name, Your share = optional (else split equally).
@@ -212,14 +212,14 @@ class CsvIo {
     ],
     ['2026-11-21', '22:00', 'Spent', 'Movie', '900', 'Fun', '', 'Ravi paid', '', '', 'Ravi', 'Ravi', '450', '', ''],
     ['2026-11-01', '10:00', 'Received', 'Salary', '25000', 'Salary', 'Bank', '', '', '', '', '', '', '', ''],
-    ['2026-11-02', '18:00', 'Moved', 'Monthly SIP', '3000', 'Investment', 'Bank', '', '', '', '', '', '', '', ''],
+    ['2026-11-02', '18:00', 'Saved', 'Monthly SIP', '3000', 'Investment', 'Bank', '', '', '', '', '', '', '', ''],
     ['2026-11-05', '12:00', 'Lent', 'Cab fare', '500', 'Other', '', '', '', 'Ravi', '', '', '', '', ''],
     ['2026-11-06', '12:00', 'Borrowed', 'Lunch money', '200', 'Other', '', '', '', 'Asha', '', '', '', '', ''],
     ['2026-11-09', '19:00', 'Got back', 'Ravi paid me', '500', 'Other', '', '', '', 'Ravi', '', '', '', '', ''],
     ['2026-11-10', '19:00', 'Paid back', 'Paid Asha', '200', 'Other', '', '', '', 'Asha', '', '', '', '', ''],
     [],
     ['# How to fill: one row per payment. Date as YYYY-MM-DD (or DD/MM/YYYY), Time as HH:MM (optional).'],
-    ['# Type: Spent, Received, Moved, Lent, Borrowed, Got back, Paid back. Amount in rupees (1200 or 1,200.50).'],
+    ['# Type: Spent, Received, Saved, Lent, Borrowed, Got back, Paid back. Amount in rupees (1200 or 1,200.50).'],
     [
       '# Shared bill: Type Spent + Split with (names separated by ;) + Paid by (You or a name). Your share is optional; empty = split equally.',
     ],
@@ -331,7 +331,9 @@ class CsvIo {
       if (r.every((c) => c.trim().isEmpty) || r.first.trim().startsWith('#')) continue;
       final line = n + 1;
       final at = _date(get(r, 'date'), get(r, 'time'));
-      final type = get(r, 'type').toLowerCase();
+      // "Saved" is what the app shows; older files say "Moved". Both mean the same.
+      final raw = get(r, 'type').toLowerCase();
+      final type = raw == 'saved' ? 'moved' : raw;
       final amount = _paise(get(r, 'amount'));
       if (at == null) {
         out.errors.add('Line $line: date not understood ("${get(r, 'date')}")');

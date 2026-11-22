@@ -28,4 +28,4 @@ Build: `flutter build apk --release --target-platform android-arm64`.
 2. Plan - upcoming payments (save-up / prepaid covered), budget + safe-to-spend, goals, salary breakdown, reminders, close period ✔
 3. People - lend/borrow, splits (equal/exact/%/shares), groups with simplify, settle up, share ✔
 4. Payments & data - UPI QR hub, CSV import/export (+ sample), PDF statement, backup/restore, app lock, shortcuts + QS tile ✔
-5. Polish + independent review
+5. Polish + independent review - plain words ("month", "Saved", "Owed to you"), calmer + sheet ("More" chip), month-close card only early in the month with "Not now", bill editor order + icon from name ✔

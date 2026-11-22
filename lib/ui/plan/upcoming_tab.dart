@@ -43,7 +43,7 @@ class UpcomingTab extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Set aside this period', style: ts(13, 650, p.textDim)),
+                      Text('Set aside this month', style: ts(13, 650, p.textDim)),
                       CountUpMoney(committed, style: ts(24, 800, p.text, tabular: true)),
                       Text(
                         items.isEmpty
@@ -78,7 +78,7 @@ class UpcomingTab extends StatelessWidget {
                 Icon(sec.icon, size: 17, color: sec.color),
                 const SizedBox(width: 8),
                 Expanded(child: Text(sec.title, style: ts(14, 750, p.text))),
-                Text('${rupees(sec.mine)}/period', style: ts(12, 650, p.textDim)),
+                Text('${rupees(sec.mine)} this month', style: ts(12, 650, p.textDim)),
               ],
             ),
           ),

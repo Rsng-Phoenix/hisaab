@@ -3,7 +3,7 @@
 enum EntryKind {
   spent('Spent'),
   received('Received'),
-  moved('Moved');
+  moved('Saved');
 
   const EntryKind(this.label);
   final String label;

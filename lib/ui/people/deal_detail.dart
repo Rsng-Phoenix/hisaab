@@ -25,12 +25,12 @@ import 'deal_sheet.dart';
   }
   if (viewer != null && viewer != me) {
     final theyOwe = d.owes(viewer, me), iOwe = d.owes(me, viewer);
-    if (theyOwe > 0) return ('they owe you ${rupees(theyOwe)}', p.mint);
-    if (iOwe > 0) return ('you owe them ${rupees(iOwe)}', p.coral);
+    if (theyOwe > 0) return ('owes you ${rupees(theyOwe)}', p.mint);
+    if (iOwe > 0) return ('you owe ${rupees(iOwe)}', p.coral);
   }
   final delta = d.myDelta;
-  if (delta > 0) return ('you lent ${rupees(delta)}', p.mint);
-  if (delta < 0) return ('you borrowed ${rupees(-delta)}', p.coral);
+  if (delta > 0) return ('owed to you ${rupees(delta)}', p.mint);
+  if (delta < 0) return ('you owe ${rupees(-delta)}', p.coral);
   if (!d.involvesMe) return ('${s.nameOf(d.payer)} paid', p.textDim);
   return ('no balance', p.textFaint);
 }

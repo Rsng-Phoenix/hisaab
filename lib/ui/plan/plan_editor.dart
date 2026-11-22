@@ -45,6 +45,8 @@ class _PlanEditorState extends State<PlanEditor> {
   late final TextEditingController _keep;
   late final TextEditingController _note;
   bool _iconsOpen = false;
+  bool _looksOpen = false; // icon and colour section
+  bool _iconPicked = false; // once you choose an icon, the name stops changing it
   bool _customCycle = false;
 
   bool get _goal => widget.type == PlanType.goal;
@@ -202,7 +204,9 @@ class _PlanEditorState extends State<PlanEditor> {
             Expanded(
               child: TextField(
                 controller: _name,
-                onChanged: (_) => setState(() {}),
+                onChanged: (v) => setState(() {
+                  if (widget.item == null && !_iconPicked) _icon = iconForName(v) ?? _icon;
+                }),
                 textCapitalization: TextCapitalization.sentences,
                 maxLength: 40,
                 style: ts(17, 700, p.text),
@@ -214,99 +218,8 @@ class _PlanEditorState extends State<PlanEditor> {
             ),
           ],
         ),
-        const FieldLabel('Icon'),
-        AnimatedSize(
-          duration: context.motion(260),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final k in (_iconsOpen ? iconKeys : iconKeys.take(11)))
-                Pressable(
-                  onTap: () => setState(() => _icon = k),
-                  child: AnimatedContainer(
-                    duration: context.motion(180),
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color: k == _icon ? color.withValues(alpha: .18) : p.surface2,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: k == _icon ? color : Colors.transparent, width: 1.4),
-                    ),
-                    child: Icon(planIcons[k], size: 21, color: k == _icon ? color : p.textDim),
-                  ),
-                ),
-              Pressable(
-                onTap: () => setState(() => _iconsOpen = !_iconsOpen),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(14)),
-                  child: Icon(_iconsOpen ? Icons.expand_less_rounded : Icons.more_horiz_rounded, color: p.text),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const FieldLabel('Colour'),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final c in planColors)
-              Pressable(
-                onTap: () => setState(() => _color = c),
-                child: AnimatedContainer(
-                  duration: context.motion(200),
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: Color(c),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: c == _color ? p.text : Colors.transparent, width: 2.5),
-                  ),
-                  child: c == _color ? Icon(Icons.check_rounded, size: 18, color: p.bg) : null,
-                ),
-              ),
-          ],
-        ),
         FieldLabel(_goal ? 'Target amount' : (_deposit ? 'Deposit paid (total)' : 'Amount each time (whole bill)')),
         MoneyField(controller: _amount, onChanged: (_) => setState(() {}), big: true, gst: !_goal && !_deposit),
-        if (!_goal) ...[
-          const FieldLabel('Shared with'),
-          _SharePicker(
-            group: _group,
-            people: _with,
-            onChanged: (g, ppl) => setState(() {
-              _group = g;
-              _with = ppl;
-            }),
-          ),
-          if (_with.isNotEmpty && amount > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              _deposit
-                  ? 'Split ${_with.length + 1} ways: ${rupees(amount ~/ (_with.length + 1))} is yours.'
-                  : 'Split ${_with.length + 1} ways: you set aside only your ${rupees(((amount / (_with.length + 1) / 100).ceil()) * 100)}. Mark paid records the rest as owed to you.',
-              style: ts(12.5, 650, p.mint, height: 1.4),
-            ),
-          ],
-        ],
-        if (_deposit) ...[
-          const FieldLabel('Kept when you leave (optional)'),
-          MoneyField(controller: _keep, onChanged: (_) => setState(() {}), hint: 'e.g. one month rent'),
-          const FieldLabel('Notes'),
-          TextField(
-            controller: _note,
-            minLines: 1,
-            maxLines: 3,
-            textCapitalization: TextCapitalization.sentences,
-            style: ts(14.5, 600, p.text),
-            decoration: const InputDecoration(hintText: 'e.g. With the room owner. 2 months notice before leaving.'),
-          ),
-        ],
         if (!_goal && !_deposit) ...[
           const FieldLabel('How often'),
           Wrap(
@@ -384,6 +297,39 @@ class _PlanEditorState extends State<PlanEditor> {
             onChanged: (v) => setState(() => _spread = v),
           ),
         ],
+        if (!_goal) ...[
+          const FieldLabel('Shared with'),
+          _SharePicker(
+            group: _group,
+            people: _with,
+            onChanged: (g, ppl) => setState(() {
+              _group = g;
+              _with = ppl;
+            }),
+          ),
+          if (_with.isNotEmpty && amount > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              _deposit
+                  ? 'Split ${_with.length + 1} ways: ${rupees(amount ~/ (_with.length + 1))} is yours.'
+                  : 'Split ${_with.length + 1} ways: you set aside only your ${rupees(((amount / (_with.length + 1) / 100).ceil()) * 100)}. Mark paid records the rest as owed to you.',
+              style: ts(12.5, 650, p.mint, height: 1.4),
+            ),
+          ],
+        ],
+        if (_deposit) ...[
+          const FieldLabel('Kept when you leave (optional)'),
+          MoneyField(controller: _keep, onChanged: (_) => setState(() {}), hint: 'e.g. one month rent'),
+          const FieldLabel('Notes'),
+          TextField(
+            controller: _note,
+            minLines: 1,
+            maxLines: 3,
+            textCapitalization: TextCapitalization.sentences,
+            style: ts(14.5, 600, p.text),
+            decoration: const InputDecoration(hintText: 'e.g. With the room owner. 2 months notice before leaving.'),
+          ),
+        ],
         if (!_goal && !_deposit) ...[
           const FieldLabel('When paid, log it under'),
           Align(
@@ -404,6 +350,99 @@ class _PlanEditorState extends State<PlanEditor> {
             style: ts(13, 600, p.mint),
           ),
         ],
+        // Icon and colour are picked from the name; open this to change them.
+        const SizedBox(height: 14),
+        Pressable(
+          onTap: () => setState(() => _looksOpen = !_looksOpen),
+          child: Row(
+            children: [
+              Icon(Icons.palette_outlined, size: 18, color: p.textDim),
+              const SizedBox(width: 8),
+              Expanded(child: Text('Icon and colour', style: ts(14, 700, p.textDim))),
+              AnimatedRotation(
+                turns: _looksOpen ? .5 : 0,
+                duration: context.motion(200),
+                child: Icon(Icons.expand_more_rounded, color: p.textDim),
+              ),
+            ],
+          ),
+        ),
+        AnimatedSize(
+          duration: context.motion(260),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: !_looksOpen
+              ? const SizedBox(width: double.infinity)
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const FieldLabel('Icon'),
+                    AnimatedSize(
+                      duration: context.motion(260),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topCenter,
+                      child: Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final k in (_iconsOpen ? iconKeys : iconKeys.take(11)))
+                            Pressable(
+                              onTap: () => setState(() {
+                                _icon = k;
+                                _iconPicked = true;
+                              }),
+                              child: AnimatedContainer(
+                                duration: context.motion(180),
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  color: k == _icon ? color.withValues(alpha: .18) : p.surface2,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: k == _icon ? color : Colors.transparent, width: 1.4),
+                                ),
+                                child: Icon(planIcons[k], size: 21, color: k == _icon ? color : p.textDim),
+                              ),
+                            ),
+                          Pressable(
+                            onTap: () => setState(() => _iconsOpen = !_iconsOpen),
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(14)),
+                              child: Icon(
+                                _iconsOpen ? Icons.expand_less_rounded : Icons.more_horiz_rounded,
+                                color: p.text,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const FieldLabel('Colour'),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 10,
+                      children: [
+                        for (final c in planColors)
+                          Pressable(
+                            onTap: () => setState(() => _color = c),
+                            child: AnimatedContainer(
+                              duration: context.motion(200),
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: Color(c),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: c == _color ? p.text : Colors.transparent, width: 2.5),
+                              ),
+                              child: c == _color ? Icon(Icons.check_rounded, size: 18, color: p.bg) : null,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
         const SizedBox(height: 8),
       ],
     );

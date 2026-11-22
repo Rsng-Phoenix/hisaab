@@ -9,6 +9,7 @@ import 'package:hisaab/app.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_models.dart';
+import 'package:hisaab/data/upi.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/state/app_state.dart';
 
@@ -25,8 +26,8 @@ Future<void> _loadFonts() async {
   }
 }
 
-Future<AppState> _seeded({bool onboarded = true, String theme = 'dark'}) async {
-  final s = AppState(MemoryLedgerStore(), clock: () => now);
+Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime? today}) async {
+  final s = AppState(MemoryLedgerStore(), clock: () => today ?? now);
   await s.load();
   await s.saveProfile(
     Profile(
@@ -146,6 +147,59 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark'}) async {
     ),
   );
   await s.saveProfile(s.profile.copyWith(monthlyPaise: 8530000));
+  await s.saveUpiIds(const [
+    UpiId(app: 'PhonePe', vpa: 'demo@ybl', name: 'Demo'),
+    UpiId(app: 'GPay', vpa: 'demo@okaxis'),
+  ]);
+  // Shared bill + deposit + prepaid plan for the Plan screens.
+  await s.savePlanItem(
+    PlanItem(
+      id: 'act',
+      name: 'Home WiFi (200 Mbps)',
+      icon: 'wifi',
+      color: 0xFFFF6B6B,
+      paise: 318200,
+      cycleMonths: 3,
+      nextDue: DateTime(2027, 2, 5),
+      category: 'Bills',
+      createdAt: now,
+      splitWith: const ['nisha', 'sub', 'tej'],
+      splitGroup: 'h52',
+    ),
+  );
+  await s.savePlanItem(
+    PlanItem(
+      id: 'yt',
+      name: 'Video streaming (1 year)',
+      icon: 'movie',
+      color: 0xFFFF6B6B,
+      paise: 149000,
+      cycleMonths: 12,
+      nextDue: DateTime(2027, 8, 16),
+      spread: false,
+      category: 'Subscriptions',
+      createdAt: now,
+      renews: false,
+    ),
+  );
+  await s.savePlanItem(
+    PlanItem(
+      id: 'dep',
+      type: PlanType.deposit,
+      name: 'Room deposit',
+      icon: 'home',
+      color: 0xFFA594FF,
+      paise: 7000000,
+      cycleMonths: 0,
+      nextDue: DateTime(2026, 11, 3),
+      spread: false,
+      category: 'Deposit',
+      createdAt: now,
+      splitWith: const ['sub'],
+      keep: 1800000,
+      note: 'Give 2 months notice; one month rent is kept.',
+    ),
+  );
   await s.add(e(EntryKind.spent, 2600, 'Diwali shopping', 'Shopping', 'Card', 35, 17));
   for (final x in [
     ('ravi', 'Ravi', 0xFF5AB4FF),
@@ -268,7 +322,7 @@ void main() {
     await t.drag(find.text('Received').last, const Offset(-500, 0));
     await _settle(t);
     await t.pump();
-    await t.tap(find.text('Show void'));
+    await t.tap(find.text('Voided'));
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/05_activity.png'));
   });
@@ -380,7 +434,7 @@ void main() {
 
   testWidgets('plan editor', (t) async {
     await openPlan(t, 'Upcoming');
-    await t.ensureVisible(find.text('Add upcoming payment'));
+    await t.dragUntilVisible(find.text('Add upcoming payment'), find.byType(ListView).last, const Offset(0, -300));
     await _settle(t);
     await t.tap(find.text('Add upcoming payment'));
     await _settle(t);
@@ -394,7 +448,8 @@ void main() {
 
   testWidgets('close period', (t) async {
     phone(t);
-    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    // The card only shows in the first days of a new month.
+    await t.pumpWidget(HisaabApp(state: await _seeded(today: DateTime(2026, 11, 4, 19))));
     await _settle(t);
     await t.tap(find.text('October 2026 is over'));
     await _settle(t);
@@ -472,5 +527,57 @@ void main() {
     await t.tap(find.text('Settle'));
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/25_settle.png'));
+  });
+
+  testWidgets('UPI QR screen', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.longPress(find.byIcon(Icons.add_rounded));
+    await _settle(t);
+    await t.enterText(find.byType(TextField).first, '600');
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/30_qr.png'));
+  });
+
+  Future<void> openSettings(WidgetTester t, String page) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.byType(Hero).first);
+    await _settle(t);
+    await t.tap(find.text(page));
+    await _settle(t);
+  }
+
+  testWidgets('data & backup page', (t) async {
+    await openSettings(t, 'Data & backup');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/31_data.png'));
+  });
+
+  testWidgets('security page', (t) async {
+    await openSettings(t, 'Security');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/32_security.png'));
+  });
+
+  testWidgets('payments & upi page', (t) async {
+    await openSettings(t, 'Payments & UPI');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/33_upi.png'));
+  });
+
+  testWidgets('goals and deposits', (t) async {
+    await openPlan(t, 'Goals');
+    await t.drag(find.byType(ListView).last, const Offset(0, -500));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/34_deposits.png'));
+  });
+
+  testWidgets('entry detail with split this', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.text('Petrol').first);
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/35_split_this.png'));
   });
 }

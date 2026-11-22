@@ -143,7 +143,7 @@ class _Summary extends StatelessWidget {
     return FadeSlideIn(
       child: Row(
         children: [
-          half('You\'ll get', get, p.mint, Icons.south_west_rounded),
+          half('Owed to you', get, p.mint, Icons.south_west_rounded),
           const SizedBox(width: 10),
           half('You owe', owe, p.coral, Icons.north_east_rounded),
         ],

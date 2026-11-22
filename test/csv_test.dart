@@ -127,6 +127,12 @@ void main() {
     expect(plan.errors.single, contains('Line 4'));
   });
 
+  test('"Saved" and the older "Moved" both mean money moved to savings', () {
+    final plan = CsvIo.parse('Date,Type,Name,Amount\n2026-11-05,Saved,SIP,100\n2026-11-06,Moved,SIP,100\n');
+    expect(plan.errors, isEmpty);
+    expect(plan.rows.map((r) => r.type), ['moved', 'moved']);
+  });
+
   test('UPI link', () {
     expect(validVpa('aarav@ybl'), isTrue);
     expect(validVpa('aarav'), isFalse);

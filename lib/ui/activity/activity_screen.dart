@@ -145,7 +145,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   IconButton(
                     onPressed: () => _shift(-1),
                     icon: Icon(Icons.chevron_left_rounded, color: p.text),
-                    tooltip: 'Previous period',
+                    tooltip: 'Previous month',
                   ),
                   Expanded(
                     child: AnimatedSwitcher(
@@ -162,7 +162,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                         children: [
                           Text(period.label, style: ts(15, 750, p.text)),
                           Text(
-                            'Out ${rupees(totals.spent + totals.moved)} · In ${rupees(totals.received)}',
+                            'Spent ${rupees(totals.spent)} · Saved ${rupees(totals.moved)} · In ${rupees(totals.received)}',
                             style: ts(12, 600, p.textDim),
                           ),
                         ],
@@ -172,7 +172,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   IconButton(
                     onPressed: _offset >= 0 ? null : () => _shift(1),
                     icon: Icon(Icons.chevron_right_rounded, color: _offset >= 0 ? p.textFaint : p.text),
-                    tooltip: 'Next period',
+                    tooltip: 'Next month',
                   ),
                 ],
               ),
@@ -190,7 +190,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                       _Filter.all => 'All',
                       _Filter.spent => 'Spent',
                       _Filter.received => 'Received',
-                      _Filter.moved => 'Moved',
+                      _Filter.moved => 'Saved',
                       _Filter.people => 'People',
                       _Filter.starred => 'Starred',
                     },
@@ -203,9 +203,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ],
                 PillChip(
                   dense: true,
-                  label: 'Show void',
-                  icon: Icons.block_rounded,
-                  color: p.coral,
+                  label: 'Voided',
+                  icon: _showVoid ? Icons.visibility_rounded : Icons.visibility_off_outlined,
+                  color: p.textDim,
                   selected: _showVoid,
                   onTap: () => setState(() => _showVoid = !_showVoid),
                 ),

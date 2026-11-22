@@ -69,7 +69,7 @@ class _QrScreenState extends State<QrScreen> {
     final ids = s.upiIds;
     if (ids.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Scan to pay')),
+        appBar: AppBar(title: const Text('Scan to pay me')),
         body: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -102,7 +102,7 @@ class _QrScreenState extends State<QrScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scan to pay'),
+        title: const Text('Scan to pay me'),
         actions: [
           IconButton(
             tooltip: 'Share QR',

@@ -36,8 +36,12 @@ class MoneyField extends StatelessWidget {
       style: ts(big ? 22 : 16, big ? 800 : 650, p.text, tabular: true),
       decoration: InputDecoration(
         hintText: hint,
-        prefixText: '₹ ',
-        prefixStyle: ts(big ? 22 : 16, 800, p.mint),
+        // A prefix widget (not prefixText) so the ₹ shows even before the field is tapped.
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: 14, right: 6),
+          child: Text('₹', style: ts(big ? 22 : 16, 800, p.mint)),
+        ),
+        prefixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
         suffixIcon: !gst
             ? null
             : Padding(

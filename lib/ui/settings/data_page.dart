@@ -293,7 +293,7 @@ class _DataPageState extends State<DataPage> {
           action(
             Icons.picture_as_pdf_outlined,
             'PDF statement · ${cur.shift(-1, s.profile.salaryDay).label}',
-            'The period before',
+            'The month before',
             () => _run(() => Exporter.pdf(s, cur.shift(-1, s.profile.salaryDay))),
             c: p.coral,
           ),
@@ -317,10 +317,10 @@ class _DataPageState extends State<DataPage> {
           const SectionTitle('Start fresh'),
           action(
             Icons.restart_alt_rounded,
-            'Close a period',
+            'Close a month',
             s.periodToClose == null
-                ? 'Nothing to close right now. You will be asked when a period ends.'
-                : '${s.periodToClose!.label} is over. See the recap and carry the money left.',
+                ? 'Nothing to close right now. You will be asked when a month ends.'
+                : '${s.periodToClose!.label} is over. See the recap and close it.',
             () {
               final pc = s.periodToClose;
               if (pc == null) {

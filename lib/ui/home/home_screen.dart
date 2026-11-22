@@ -214,9 +214,8 @@ class _HeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final over = pic.left < 0;
-    final used = pic.moneyIn == 0
-        ? null
-        : (((pic.spent + pic.committed + pic.saved) * 100) / pic.moneyIn).round().clamp(0, 999);
+    // Share of this month's money still free (the same "Left to spend" as Plan > Budget).
+    final leftPct = pic.moneyIn <= 0 ? null : ((pic.left * 100) / pic.moneyIn).round().clamp(-999, 100);
 
     Widget ring(double size) => MoneyRing(
       size: size,
@@ -231,8 +230,11 @@ class _HeroCard extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(used == null ? '—' : '$used%', style: ts(size * .17, 800, p.text, tabular: true)),
-          Text('planned', style: ts(11.5, 600, p.textDim)),
+          Text(
+            leftPct == null ? '—' : '${leftPct < 0 ? 0 : leftPct}%',
+            style: ts(size * .17, 800, (leftPct ?? 1) <= 0 ? p.coral : p.text, tabular: true),
+          ),
+          Text('left', style: ts(11.5, 600, p.textDim)),
         ],
       ),
     );
@@ -357,7 +359,7 @@ class _Legend extends StatelessWidget {
           Expanded(
             child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 600, p.textDim)),
           ),
-          Text(rupeesShort(value), style: ts(12.5, 750, p.text, tabular: true)),
+          FittedBox(child: Text(rupees(value), style: ts(12.5, 750, p.text, tabular: true))),
         ],
       ),
     );
@@ -372,55 +374,64 @@ class _QuickAdd extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final s = AppScope.read(context);
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: shortcuts.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (_, k) {
-          final sc = shortcuts[k];
-          final c = categoryNamed(sc.category);
-          return Pressable(
-            onTap: () async {
-              final e = await s.quickAdd(sc);
-              if (context.mounted) {
-                toast(
+    // Soft fade at the right edge hints that the row scrolls.
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (r) => const LinearGradient(
+        colors: [Colors.white, Colors.white, Colors.transparent],
+        stops: [0, .88, 1],
+      ).createShader(r),
+      child: SizedBox(
+        height: 44,
+        child: ListView.separated(
+          padding: const EdgeInsets.only(right: 24),
+          scrollDirection: Axis.horizontal,
+          itemCount: shortcuts.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (_, k) {
+            final sc = shortcuts[k];
+            final c = categoryNamed(sc.category);
+            return Pressable(
+              onTap: () async {
+                final e = await s.quickAdd(sc);
+                if (context.mounted) {
+                  toast(
+                    context,
+                    'Added ${sc.title} ${rupees(sc.paise)}',
+                    action: 'Undo',
+                    onAction: () => s.setVoid(e, true),
+                  );
+                }
+              },
+              onLongPress: () async {
+                final ok = await confirm(
                   context,
-                  'Added ${sc.title} ${rupees(sc.paise)}',
-                  action: 'Undo',
-                  onAction: () => s.setVoid(e, true),
+                  'Remove shortcut?',
+                  '"${sc.title}" will no longer show here.',
+                  yes: 'Remove',
                 );
-              }
-            },
-            onLongPress: () async {
-              final ok = await confirm(
-                context,
-                'Remove shortcut?',
-                '"${sc.title}" will no longer show here.',
-                yes: 'Remove',
-              );
-              if (ok) await s.removeShortcut(sc);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: p.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: p.line),
+                if (ok) await s.removeShortcut(sc);
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: p.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: p.line),
+                ),
+                child: Row(
+                  children: [
+                    Icon(c.icon, size: 16, color: c.color),
+                    const SizedBox(width: 7),
+                    Text(sc.title, style: ts(13, 700, p.text)),
+                    const SizedBox(width: 6),
+                    Text(rupees(sc.paise), style: ts(13, 600, p.textDim, tabular: true)),
+                  ],
+                ),
               ),
-              child: Row(
-                children: [
-                  Icon(c.icon, size: 16, color: c.color),
-                  const SizedBox(width: 7),
-                  Text(sc.title, style: ts(13, 700, p.text)),
-                  const SizedBox(width: 6),
-                  Text(rupees(sc.paise), style: ts(13, 600, p.textDim, tabular: true)),
-                ],
-              ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -439,6 +450,8 @@ class _NextUpCard extends StatelessWidget {
     final days = dayOf(next.when).difference(dayOf(s.now())).inDays;
     final whenText = plan == null
         ? DateFormat('EEE d MMM · h:mm a').format(next.when)
+        : !plan.renews
+        ? (days <= 0 ? "Ends today · won't renew" : "Ends in $days ${days == 1 ? 'day' : 'days'} · won't renew")
         : (days < 0
               ? 'Overdue by ${-days} ${-days == 1 ? 'day' : 'days'}'
               : days == 0
@@ -494,7 +507,7 @@ class _PeopleLine extends StatelessWidget {
                   style: ts(13.5, 650, p.textDim),
                   children: [
                     if (get > 0) ...[
-                      const TextSpan(text: "You'll get "),
+                      const TextSpan(text: 'Owed to you '),
                       TextSpan(text: rupees(get), style: ts(13.5, 800, p.mint)),
                     ],
                     if (get > 0 && owe > 0) const TextSpan(text: '  ·  '),
@@ -572,7 +585,10 @@ class _CloseCard extends StatelessWidget {
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, color: p.text),
+            TextButton(
+              onPressed: () => AppScope.read(context).closeLater(period),
+              child: Text('Not now', style: ts(13, 700, p.textDim)),
+            ),
           ],
         ),
       ),
@@ -595,7 +611,7 @@ class _TopCategories extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Where it went', style: ts(15, 700, p.text)),
+          Text('Where it went · bills included', style: ts(15, 700, p.text)),
           const SizedBox(height: 12),
           for (final r in rows) ...[
             Row(

@@ -71,3 +71,39 @@ const planColors = <int>[
   0xFF4DD4E8, // cyan
   0xFFB0B8C4, // grey
 ];
+
+/// Words in a name that point to an icon, so "ACT WiFi" or "Bike service" picks one by itself.
+/// First match wins, so the more specific words come first.
+const _iconWords = <String, List<String>>{
+  'service': ['bike service', 'car service', 'servicing'],
+  'wifi': ['wifi', 'wi-fi', 'broadband', 'internet', 'act ', 'airtel', 'jio fiber', 'bsnl'],
+  'insurance': ['insurance', 'policy', 'lic'],
+  'home': ['rent', 'room', 'house', 'flat', 'maintenance'],
+  'movie': ['prime', 'youtube', 'netflix', 'hotstar', 'ott', 'movie'],
+  'music': ['spotify', 'music', 'gaana'],
+  'water': ['water', 'livpure', 'purifier'],
+  'power': ['power', 'electricity', 'electric', 'bescom'],
+  'gas': ['gas', 'cylinder', 'lpg'],
+  'phone': ['phone', 'mobile', 'recharge'],
+  'game': ['game', 'skin', 'battle pass', 'valorant', 'bgmi', 'steam'],
+  'bike': ['bike', 'scooty', 'scooter'],
+  'car': ['car'],
+  'fuel': ['fuel', 'petrol', 'diesel'],
+  'gym': ['gym', 'fitness'],
+  'cloud': ['icloud', 'google one', 'storage', 'cloud'],
+  'groceries': ['grocery', 'groceries', 'kitty'],
+  'school': ['fees', 'course', 'college', 'school'],
+  'travel': ['trip', 'flight', 'travel', 'holiday'],
+  'gift': ['gift', 'birthday'],
+  'invest': ['sip', 'mutual fund', 'stocks'],
+  'medical': ['doctor', 'medicine', 'hospital'],
+};
+
+/// The icon a name suggests, or null if nothing matches.
+String? iconForName(String name) {
+  final n = '${name.toLowerCase()} ';
+  for (final e in _iconWords.entries) {
+    if (e.value.any(n.contains)) return e.key;
+  }
+  return null;
+}

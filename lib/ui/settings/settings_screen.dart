@@ -226,7 +226,7 @@ class _ProfilePageState extends State<_ProfilePage> {
         DaySelector(value: _day, onChanged: (v) => setState(() => _day = v)),
         const SizedBox(height: 8),
         Text(
-          'Your money period runs from this day to the day before it next month. The full salary breakdown comes in the Plan update.',
+          'Your month runs from this day to the day before it next month. The full salary breakdown is in Plan > Income.',
           style: ts(12, 500, p.textFaint, height: 1.4),
         ),
         const SizedBox(height: 24),

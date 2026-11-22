@@ -335,6 +335,9 @@ class AppState extends ChangeNotifier {
 
   bool isClosed(Period p) => closes.any((c) => c.start == p.start);
 
+  /// How many days into a new month the "close last month" card stays on Home.
+  static const closeAskDays = 10;
+
   /// The previous period, if it ended, had activity and hasn't been closed yet.
   Period? get periodToClose {
     final prev = currentPeriod.shift(-1, profile.salaryDay);
@@ -342,8 +345,13 @@ class AppState extends ChangeNotifier {
     // Never offer to close a period from before the user started using Hisaab.
     if (prev.start.isBefore(Period.containing(startedOn, profile.salaryDay).start)) return null;
     if (!entries.any((e) => prev.contains(e.at))) return null;
+    // Ask only in the first days of the new month, and not again after "Not now".
+    if (now().difference(currentPeriod.start).inDays > closeAskDays) return null;
+    if (setting('close.later') == '${prev.start.millisecondsSinceEpoch}') return null;
     return prev;
   }
+
+  Future<void> closeLater(Period p) => setSetting('close.later', '${p.start.millisecondsSinceEpoch}');
 
   /// Closes [p]. action: 'carry' (left over goes into the next period), 'save' (moved to savings), 'none'.
   Future<void> closePeriod(Period p, String action) async {
