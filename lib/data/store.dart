@@ -405,6 +405,9 @@ class SqlLedgerStore implements LedgerStore {
 
 /// In-memory store with the same rules; used by tests and screenshot rendering.
 class MemoryLedgerStore implements LedgerStore {
+  /// [clock] stamps edit times; tests pass a fixed one so screens stay the same on every run.
+  MemoryLedgerStore({DateTime Function()? clock}) : _clock = clock ?? DateTime.now;
+  final DateTime Function() _clock;
   final _rows = <Entry>[];
   final _current = <int, bool>{};
   final _kv = <String, String>{};
@@ -425,7 +428,7 @@ class MemoryLedgerStore implements LedgerStore {
       _rows.where((e) => e.gid == gid).toList()..sort((a, b) => a.rev.compareTo(b.rev));
 
   Entry _insert(Entry e, int rev) {
-    final row = Entry.fromRow({...e.toRow(rev: rev, createdAt: DateTime.now()), 'id': ++_id});
+    final row = Entry.fromRow({...e.toRow(rev: rev, createdAt: _clock()), 'id': ++_id});
     _rows.add(row);
     _current[row.rowId!] = true;
     return row;
@@ -495,7 +498,7 @@ class MemoryLedgerStore implements LedgerStore {
       _deals.where((d) => d.gid == gid).toList()..sort((a, b) => a.rev.compareTo(b.rev));
 
   Deal _insertDeal(Deal d, int rev) {
-    final row = Deal.fromRow({...d.toRow(rev: rev, createdAt: DateTime.now()), 'id': ++_dealId});
+    final row = Deal.fromRow({...d.toRow(rev: rev, createdAt: _clock()), 'id': ++_dealId});
     _deals.add(row);
     _dealCurrent[row.rowId!] = true;
     return row;

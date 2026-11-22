@@ -1,6 +1,7 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 import '../data/models.dart';
 import '../data/plan_models.dart';
+import 'overspend.dart';
 import 'period.dart';
 
 /// Same day N months later; clamps to the month's last day (31 Jan + 1 = 28/29 Feb).
@@ -156,38 +157,61 @@ extension GoalMath on PlanItem {
 }
 
 /// The whole money picture for one period.
+///
+/// Built from one list of per-day flows ([days]), so the month totals, "safe to spend today"
+/// and the overspend log can never disagree.
 class MonthPicture {
-  const MonthPicture({
+  MonthPicture({
+    required this.start,
+    required this.days,
+    required this.today,
+    required this.current,
     required this.income,
-    required this.received,
     required this.committed,
     required this.saveTarget,
     required this.saved,
-    required this.spent,
-    required this.spentToday,
-    required this.daysLeft,
-    required this.daysTotal,
     required this.rollover,
-    this.withPeople = 0,
-    this.deposits = 0,
-  });
+  }) : received = _sum(days, (d) => d.received),
+       spent = _sum(days, (d) => d.spent),
+       withPeople = _sum(days, (d) => d.people),
+       deposits = _sum(days, (d) => d.deposits);
+
+  /// First day of the period.
+  final DateTime start;
+
+  /// One entry per day of the period, in order.
+  final List<DayFlow> days;
+
+  /// Index of the last day measured so far: today for the current period, the last day for a past one,
+  /// -1 for a period that hasn't started.
+  final int today;
+
+  /// True when today falls inside this period.
+  final bool current;
 
   final int income;
-  final int received;
   final int committed; // bills + set-asides
   final int saveTarget;
   final int saved; // actually moved to savings this period
-  final int spent; // day-to-day spending (not plan payments)
-  final int spentToday;
-  final int daysLeft; // including today
-  final int daysTotal;
   final bool rollover;
+
+  /// Extra money in this period, on top of the monthly income.
+  final int received;
+
+  /// Day-to-day spending (not plan payments).
+  final int spent;
 
   /// Net money that went to people this period (lent / paid for others minus what came back).
   final int withPeople;
 
   /// Deposits paid this period (room, purifier): money out now, back when you leave.
   final int deposits;
+
+  static int _sum(List<DayFlow> days, int Function(DayFlow) f) => days.fold(0, (a, d) => a + f(d));
+
+  int get daysTotal => days.length;
+  int get daysLeft => current ? daysTotal - today : 0; // including today
+  int get spentToday => current ? days[today].spent : 0;
 
   int get moneyIn => income + received;
   int get savingsBucket => saved > saveTarget ? saved : saveTarget;
@@ -197,14 +221,16 @@ class MonthPicture {
   /// How far past the plan you are (0 when you're within it).
   int get overBy => left < 0 ? -left : 0;
 
+  int _safeOn(int i) => safeAmountOn(days: days, i: i, today: today, freeToSpend: freeToSpend, rollover: rollover);
+
   /// Safe to spend today, before today's spending.
-  int get todayAllowance {
-    if (daysLeft <= 0) return 0;
-    if (!rollover) return daysTotal == 0 ? 0 : freeToSpend ~/ daysTotal;
-    final before = spent - spentToday + withPeople + deposits;
-    final a = (freeToSpend - before) ~/ daysLeft;
-    return a < 0 ? 0 : a;
-  }
+  int get todayAllowance => daysLeft <= 0 ? 0 : _safeOn(today);
 
   int get todayLeft => todayAllowance - spentToday;
+
+  /// Every day measured so far, each against its own safe amount (oldest first).
+  List<DayCheck> get dayChecks => [
+    for (var i = 0; i <= today && i < daysTotal; i++)
+      DayCheck(day: DateTime(start.year, start.month, start.day + i), spent: days[i].spent, safe: _safeOn(i)),
+  ];
 }

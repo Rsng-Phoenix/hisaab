@@ -12,6 +12,7 @@ import '../data/people_models.dart';
 import '../data/plan_models.dart';
 import '../data/upi.dart';
 import '../data/store.dart';
+import '../logic/overspend.dart';
 import '../logic/people_math.dart';
 import '../logic/period.dart';
 import '../logic/plan_math.dart';
@@ -163,29 +164,37 @@ class AppState extends ChangeNotifier {
   bool _isPlanPayment(Entry e) => e.link != null && e.kind == EntryKind.spent && planById(e.link!) != null;
 
   /// Full plan picture for a period: income, bills & set-asides, savings, free to spend, today.
+  ///
+  /// One pass sorts every entry and deal into its day; the month totals are the sum of those days,
+  /// so Home, Activity, Plan and the overspend log all read the same numbers.
   MonthPicture picture(Period p) {
     final t = now();
-    final today = dayOf(t);
     // Every month counts the same way: salary + money in, against everything dated in the month.
     // (The starting balance from setup is kept as a note; it is not used here. 22 Nov 2026.)
-    bool counts(DateTime at) => p.contains(at);
-    var received = 0, saved = 0, spent = 0, spentToday = 0, deposits = 0;
+    final total = p.end.difference(p.start).inDays;
+    int dayIndex(DateTime at) => dayOf(at).difference(p.start).inHours ~/ 24;
+    List<int> zeros() => List<int>.filled(total, 0);
+    final received = zeros(), spent = zeros(), people = zeros(), deps = zeros();
+    var saved = 0;
     for (final e in entries) {
-      if (e.voided || !counts(e.at)) continue;
+      if (e.voided || !p.contains(e.at)) continue;
       if (e.category == depositCategory && e.kind != EntryKind.received) {
-        deposits += e.paise; // comes back later: not spending, not savings
+        deps[dayIndex(e.at)] += e.paise; // comes back later: not spending, not savings
         continue;
       }
       switch (e.kind) {
         case EntryKind.received:
-          received += e.paise;
+          received[dayIndex(e.at)] += e.paise;
         case EntryKind.moved:
           saved += e.paise;
         case EntryKind.spent:
           if (_isPlanPayment(e)) continue; // already counted in "bills & set-asides"
-          spent += e.paise;
-          if (dayOf(e.at) == today) spentToday += e.paise;
+          spent[dayIndex(e.at)] += e.paise;
       }
+    }
+    for (final d in deals) {
+      // Old balances brought in at the start never moved money this period.
+      if (p.contains(d.at) && d.category != openingCategory) people[dayIndex(d.at)] += d.myDelta;
     }
     var committed = 0;
     for (final i in plans) {
@@ -194,26 +203,46 @@ class AppState extends ChangeNotifier {
       // Removed / finished items only count where a payment for them was actually logged.
       if (!i.archived || sl.paidHere > 0) committed += sl.reserve;
     }
-    final daysTotal = p.end.difference(p.start).inDays;
-    var withPeople = 0;
-    for (final d in deals) {
-      // Old balances brought in at the start never moved money this period.
-      if (counts(d.at) && d.category != openingCategory) withPeople += d.myDelta;
-    }
+    final current = p.contains(t);
     return MonthPicture(
-      withPeople: withPeople,
-      deposits: deposits,
+      start: p.start,
+      days: [
+        for (var i = 0; i < total; i++)
+          DayFlow(received: received[i], spent: spent[i], people: people[i], deposits: deps[i]),
+      ],
+      today: current ? dayIndex(t) : (t.isBefore(p.start) ? -1 : total - 1),
+      current: current,
       income: profile.monthlyPaise,
-      received: received,
       committed: committed,
       saveTarget: plan.saveTarget,
       saved: saved,
-      spent: spent,
-      spentToday: p.contains(t) ? spentToday : 0,
-      daysLeft: p.contains(t) ? p.daysLeft(t) : 0,
-      daysTotal: daysTotal,
       rollover: plan.rollover,
     );
+  }
+
+  /// Each month from the first one with real money in it up to this one, newest first.
+  /// Uses [picture], so every number matches Home and Activity for that month.
+  List<MonthOutcome> monthOutcomes() {
+    DateTime? first;
+    void see(DateTime at) {
+      if (first == null || at.isBefore(first!)) first = at;
+    }
+
+    for (final e in entries) {
+      if (!e.voided && e.category != openingCategory) see(e.at);
+    }
+    for (final d in deals) {
+      if (!d.voided && d.category != openingCategory) see(d.at);
+    }
+    final from = first;
+    if (from == null) return const [];
+    final cur = currentPeriod;
+    final out = <MonthOutcome>[];
+    for (var p = cur; out.length < overspendHistoryMonths; p = p.shift(-1, profile.salaryDay)) {
+      out.add(MonthOutcome(label: p.label, start: p.start, left: picture(p).left, current: p == cur));
+      if (!p.start.isAfter(from)) break; // reached the first month with money in it
+    }
+    return out;
   }
 
   /// Spending per category in a period, biggest first.

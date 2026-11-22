@@ -7,10 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/app.dart';
 import 'package:hisaab/data/models.dart';
+import 'package:hisaab/data/money.dart';
 import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/upi.dart';
 import 'package:hisaab/data/store.dart';
+import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
 
 final now = DateTime(2026, 11, 22, 19, 30);
@@ -27,7 +29,7 @@ Future<void> _loadFonts() async {
 }
 
 Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime? today}) async {
-  final s = AppState(MemoryLedgerStore(), clock: () => today ?? now);
+  final s = AppState(MemoryLedgerStore(clock: () => today ?? now), clock: () => today ?? now);
   await s.load();
   await s.saveProfile(
     Profile(
@@ -268,6 +270,12 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime
   return s;
 }
 
+Future<void> _scrollHomeTo(WidgetTester t, String text) => t.scrollUntilVisible(
+  find.text(text),
+  200,
+  scrollable: find.descendant(of: find.byType(CustomScrollView), matching: find.byType(Scrollable)).first,
+);
+
 Future<void> _settle(WidgetTester t) async {
   for (var i = 0; i < 8; i++) {
     await t.pump(const Duration(milliseconds: 300));
@@ -397,6 +405,8 @@ void main() {
   testWidgets('entry detail with history', (t) async {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await _scrollHomeTo(t, 'Lunch with team'); // Home's recent list sits below the cards
     await _settle(t);
     await t.tap(find.text('Lunch with team').first);
     await _settle(t);
@@ -616,8 +626,30 @@ void main() {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded()));
     await _settle(t);
+    await _scrollHomeTo(t, 'Petrol'); // Home's recent list sits below the cards
+    await _settle(t);
     await t.tap(find.text('Petrol').first);
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/35_split_this.png'));
+  });
+
+  testWidgets('overspend card and log show the same numbers', (t) async {
+    phone(t);
+    final s = await _seeded();
+    final log = OverspendLog(s.picture(s.currentPeriod).dayChecks);
+    expect(log.count, greaterThan(0)); // the seeded month has days over
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    final card = 'Over on ${log.count} of ${log.measured} days · ${rupees(log.totalOver)} extra';
+    expect(find.text(card), findsOneWidget);
+    await t.ensureVisible(find.text('Daily budget'));
+    await t.tap(find.text('Daily budget'));
+    await _settle(t);
+    expect(find.text('${log.count} of ${log.measured}'), findsOneWidget);
+    expect(find.text(rupees(log.totalOver)), findsOneWidget);
+    for (final d in log.overDays) {
+      expect(find.text('+${rupees(d.over)}'), findsWidgets);
+    }
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/36_overspend.png'));
   });
 }

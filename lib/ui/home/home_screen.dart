@@ -20,6 +20,7 @@ import '../widgets/entry_tile.dart';
 import '../widgets/fields.dart';
 import 'close_period_sheet.dart';
 import 'import_banner.dart';
+import 'overspend_card.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onSeeAll, this.onPeople});
@@ -112,6 +113,13 @@ class HomeScreen extends StatelessWidget {
                   FadeSlideIn(
                     index: i++,
                     child: _QuickAdd(shortcuts: shortcuts),
+                  ),
+                ],
+                if (state.entries.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  FadeSlideIn(
+                    index: i++,
+                    child: OverspendCard(pic: pic),
                   ),
                 ],
                 const SizedBox(height: 12),
