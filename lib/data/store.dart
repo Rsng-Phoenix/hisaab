@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 import 'models.dart';
 import 'people_models.dart';
 import 'plan_models.dart';
+import 'sms_record.dart';
 
 /// Storage behind the app. The ledger is append-only: see [Entry].
 abstract class LedgerStore {
@@ -30,6 +31,12 @@ abstract class LedgerStore {
   Future<Deal> addDeal(Deal d);
   Future<Deal> reviseDeal(Deal d);
 
+  /// Bank SMS already handled (see [SmsRecord]). Filter by [ref], [key] or [status].
+  Future<List<SmsRecord>> smsRecords({String? ref, String? key, SmsStatus? status});
+
+  /// Adds the record, or updates the one with the same key.
+  Future<void> saveSms(SmsRecord r);
+
   /// Writes a complete, consistent copy of the database to [path] (backups). False if not supported.
   Future<bool> snapshotTo(String path);
 }
@@ -48,7 +55,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -243,7 +250,25 @@ class SqlLedgerStore implements LedgerStore {
       // v6: per-bill reminder (null = follow Settings). Additive only.
       await db.execute('ALTER TABLE plans ADD COLUMN remind INTEGER');
     }
-    // Future versions: `if (from < 7) { ... }` - additive only.
+    if (from < 7) {
+      // v7: bank SMS already counted, so a payment is never added twice. Additive only.
+      await db.execute('''
+        CREATE TABLE sms_seen(
+          key TEXT PRIMARY KEY,
+          ref TEXT,
+          sender TEXT NOT NULL,
+          direction TEXT NOT NULL,
+          paise INTEGER NOT NULL,
+          at INTEGER NOT NULL,
+          status TEXT NOT NULL,
+          entry_gid TEXT,
+          body TEXT,
+          created_at INTEGER NOT NULL
+        )''');
+      await db.execute('CREATE INDEX sms_seen_ref ON sms_seen(ref)');
+      await db.execute('CREATE INDEX sms_seen_status ON sms_seen(status)');
+    }
+    // Future versions: `if (from < 8) { ... }` - additive only.
   }
 
   /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).
@@ -322,6 +347,27 @@ class SqlLedgerStore implements LedgerStore {
   Future<void> _upsert(String table, String id, Map<String, Object?> row) async {
     final n = await _db.update(table, row, where: 'id = ?', whereArgs: [id]);
     if (n == 0) await _db.insert(table, row);
+  }
+
+  @override
+  Future<List<SmsRecord>> smsRecords({String? ref, String? key, SmsStatus? status}) async {
+    final filters = <String, Object>{'ref': ?ref, 'key': ?key, 'status': ?status?.name};
+    final where = filters.keys.map((c) => '$c = ?').toList();
+    final args = filters.values.toList();
+    final rows = await _db.query(
+      'sms_seen',
+      where: where.isEmpty ? null : where.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+      orderBy: 'at DESC',
+    );
+    return rows.map(SmsRecord.fromRow).toList();
+  }
+
+  @override
+  Future<void> saveSms(SmsRecord r) async {
+    // Update in place; never REPLACE (that is a delete + insert under the hood).
+    final n = await _db.update('sms_seen', r.toRow(), where: 'key = ?', whereArgs: [r.key]);
+    if (n == 0) await _db.insert('sms_seen', r.toRow());
   }
 
   @override
@@ -513,6 +559,18 @@ class MemoryLedgerStore implements LedgerStore {
 
   @override
   Future<bool> snapshotTo(String path) async => false;
+
+  final _sms = <String, SmsRecord>{};
+
+  @override
+  Future<List<SmsRecord>> smsRecords({String? ref, String? key, SmsStatus? status}) async =>
+      _sms.values
+          .where((r) => (ref == null || r.ref == ref) && (key == null || r.key == key) && (status == null || r.status == status))
+          .toList()
+        ..sort((a, b) => b.at.compareTo(a.at));
+
+  @override
+  Future<void> saveSms(SmsRecord r) async => _sms[r.key] = r;
 
   @override
   Future<Deal> reviseDeal(Deal d) async {

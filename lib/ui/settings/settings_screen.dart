@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../state/app_state.dart';
+import '../../state/sms_intake.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/brand.dart';
@@ -11,11 +12,12 @@ import 'appearance_page.dart';
 import 'data_page.dart';
 import 'reminders_page.dart';
 import 'security_page.dart';
+import 'sms_page.dart';
 import 'upi_page.dart';
 import '../widgets/common.dart';
 
 /// Shown in Settings and About. Kept equal to pubspec.yaml by a test (test/version_test.dart).
-const appVersion = '1.13.0';
+const appVersion = '1.14.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -40,6 +42,13 @@ class SettingsScreen extends StatelessWidget {
         'Payments & UPI',
         state.upiIds.isEmpty ? 'Add your UPI IDs for one-tap QR' : '${state.upiIds.length} UPI IDs · QR',
         const UpiPage(),
+      ),
+      _Group(
+        Icons.sms_rounded,
+        p.mint,
+        'Bank SMS',
+        state.smsOn ? 'On · bank payments are added as they arrive' : 'Add bank payments from SMS automatically',
+        const SmsPage(),
       ),
       _Group(
         Icons.notifications_rounded,

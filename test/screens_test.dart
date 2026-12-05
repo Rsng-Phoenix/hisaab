@@ -16,6 +16,7 @@ import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/breakdown.dart';
 import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
+import 'package:hisaab/state/sms_intake.dart';
 import 'package:hisaab/theme/look.dart';
 import 'package:hisaab/theme/palette.dart';
 import 'package:hisaab/ui/widgets/effects.dart';
@@ -812,6 +813,28 @@ void main() {
     expect(s.reminderPrefs.on, isFalse);
     expect(s.reminderSpecs(), isEmpty);
     expect(find.text('Off: Hisaab sends no notifications'), findsOneWidget);
+  });
+
+  testWidgets('bank sms page: off, then on with catch-up and trusted senders', (t) async {
+    const native = MethodChannel('hisaab/native');
+    var granted = false;
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (call) async {
+      return switch (call.method) {
+        'smsPermission' => granted ? 'granted' : 'ask',
+        'requestSmsPermission' => (granted = true) ? 'granted' : 'ask',
+        _ => null,
+      };
+    });
+    addTearDown(() => t.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, null));
+    await openSettings(t, 'Bank SMS');
+    final s = AppScope.read(t.element(find.text('Read bank SMS')));
+    expect(s.smsOn, isFalse, reason: 'off until the person turns it on');
+    expect(find.text('Off: Hisaab reads no SMS'), findsOneWidget);
+    await t.tap(find.byType(Switch).first);
+    await _settle(t);
+    expect(s.smsOn, isTrue);
+    expect(find.text('Find past payments'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/52_bank_sms.png'));
   });
 
   testWidgets('budget: type an exact amount to save', (t) async {

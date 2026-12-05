@@ -19,6 +19,7 @@ import 'entry/entry_sheet.dart';
 import 'home/home_screen.dart';
 import 'people/people_screen.dart';
 import 'plan/plan_screen.dart';
+import 'settings/sms_page.dart';
 import 'widgets/common.dart';
 import 'widgets/effects.dart';
 
@@ -80,7 +81,23 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         showDealSheet(context, mode: DealMode.expense);
       case 'qr':
         showUpiQr(context);
+      case 'sms':
+        Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsPage()));
+      default:
+        if (action.startsWith('entry:')) _whatFor(action.substring(6));
     }
+  }
+
+  /// "What for?" on a bank SMS popup: the entry opens for a category / name / note.
+  Future<void> _whatFor(String gid) async {
+    final state = AppScope.read(context);
+    final e = state.entries.where((x) => x.gid == gid && !x.voided).firstOrNull;
+    if (e == null) {
+      toast(context, 'That payment was removed');
+      return;
+    }
+    final saved = await showEntrySheet(context, editing: e);
+    if (saved != null && mounted) toast(context, 'Saved · ${saved.title}');
   }
 
   @override
