@@ -8,13 +8,11 @@ import 'package:intl/intl.dart';
 import '../data/categories.dart';
 import '../data/models.dart';
 import '../data/money.dart';
-import '../data/people_models.dart';
 import '../data/plan_models.dart';
 import '../data/upi.dart';
 import '../data/store.dart';
 import '../logic/overspend.dart';
 import '../logic/breakdown.dart';
-import '../logic/people_math.dart';
 import '../logic/period.dart';
 
 import '../logic/plan_math.dart';
@@ -65,9 +63,6 @@ class AppState extends ChangeNotifier {
   List<Entry> entries = const [];
   List<PlanItem> plans = const [];
   List<PeriodClose> closes = const [];
-  List<Person> people = const [];
-  List<Group> groups = const [];
-  List<Deal> deals = const [];
   bool ready = false;
 
   /// Bumped whenever an entry is saved, so widgets can play a "just changed" animation.
@@ -85,9 +80,6 @@ class AppState extends ChangeNotifier {
     entries = await store.currentEntries();
     plans = await store.plans();
     closes = await store.closes();
-    people = await store.people();
-    groups = await store.groups();
-    deals = await store.currentDeals();
     ready = true;
     notifyListeners();
     _scheduleReminders();
@@ -196,12 +188,6 @@ class AppState extends ChangeNotifier {
       }
       out.add(Part(line: line, title: e.title, paise: e.paise, at: e.at, category: e.category, entryGid: e.gid));
     }
-    for (final d in deals) {
-      // Old balances brought in at the start never moved money this period.
-      if (!p.contains(d.at) || d.category == openingCategory) continue;
-      final mine = d.myDelta;
-      if (mine != 0) out.add(Part(line: Line.people, title: d.title, paise: mine, at: d.at, category: d.category));
-    }
     return out;
   }
 
@@ -229,7 +215,7 @@ class AppState extends ChangeNotifier {
 
   /// Full plan picture for a period: income, bills & set-asides, savings, free to spend, today.
   ///
-  /// One pass sorts every entry and deal into its day; the month totals are the sum of those days,
+  /// One pass sorts every entry into its day; the month totals are the sum of those days,
   /// so Home, Activity, Plan and the overspend log all read the same numbers.
   MonthPicture picture(Period p) {
     final t = now();
@@ -238,7 +224,7 @@ class AppState extends ChangeNotifier {
     final total = p.end.difference(p.start).inDays;
     int dayIndex(DateTime at) => dayOf(at).difference(p.start).inHours ~/ 24;
     List<int> zeros() => List<int>.filled(total, 0);
-    final received = zeros(), spent = zeros(), people = zeros(), deps = zeros();
+    final received = zeros(), spent = zeros(), deps = zeros();
     var saved = 0;
     for (final x in _parts(p)) {
       switch (x.line) {
@@ -246,8 +232,6 @@ class AppState extends ChangeNotifier {
           received[dayIndex(x.at)] += x.paise;
         case Line.spent:
           spent[dayIndex(x.at)] += x.paise;
-        case Line.people:
-          people[dayIndex(x.at)] += x.paise;
         case Line.deposits:
           deps[dayIndex(x.at)] += x.paise;
         case Line.savings:
@@ -260,10 +244,7 @@ class AppState extends ChangeNotifier {
     final current = p.contains(t);
     return MonthPicture(
       start: p.start,
-      days: [
-        for (var i = 0; i < total; i++)
-          DayFlow(received: received[i], spent: spent[i], people: people[i], deposits: deps[i]),
-      ],
+      days: [for (var i = 0; i < total; i++) DayFlow(received: received[i], spent: spent[i], deposits: deps[i])],
       today: current ? dayIndex(t) : (t.isBefore(p.start) ? -1 : total - 1),
       current: current,
       income: profile.monthlyPaise,
@@ -302,9 +283,6 @@ class AppState extends ChangeNotifier {
 
     for (final e in entries) {
       if (!e.voided && e.category != openingCategory) see(e.at);
-    }
-    for (final d in deals) {
-      if (!d.voided && d.category != openingCategory) see(d.at);
     }
     final from = first;
     if (from == null) return const [];
@@ -368,23 +346,6 @@ class AppState extends ChangeNotifier {
   /// Logs the payment in the ledger (linked to the item) and moves the due date on.
   Future<Entry> markPaid(PlanItem item, {required int paise, required String method, DateTime? at}) async {
     final when = at ?? now();
-    if (item.shared) {
-      // Shared bill: you paid the whole thing; the others owe their equal parts (recorded in the group).
-      final deal = buildSplit(
-        title: item.name,
-        total: paise,
-        config: SplitConfig(payer: me, people: [me, ...item.splitWith], groupId: item.splitGroup),
-        at: when,
-        category: item.category,
-      )!;
-      await addDeal(deal, planLink: item.id, method: method);
-      await savePlanItem(
-        item.repeats
-            ? item.copyWith(nextDue: addMonths(item.nextDue, item.cycleMonths))
-            : item.copyWith(archived: true),
-      );
-      return entryForDeal(deal.gid)!;
-    }
     final saved = await add(
       Entry(
         gid: newGid(),
@@ -572,57 +533,7 @@ class AppState extends ChangeNotifier {
     return null;
   }
 
-  // ---------------- people ----------------
-
-  List<Person> get activePeople => people.where((x) => !x.archived).toList();
-  List<Group> get activeGroups => groups.where((x) => !x.archived).toList();
-
-  Person? personById(String id) {
-    for (final x in people) {
-      if (x.id == id) return x;
-    }
-    return null;
-  }
-
-  Group? groupById(String id) {
-    for (final x in groups) {
-      if (x.id == id) return x;
-    }
-    return null;
-  }
-
-  String nameOf(String id) => id == me ? 'You' : (personById(id)?.name ?? 'Someone');
-
-  Future<void> savePerson(Person x) async {
-    await store.savePerson(x);
-    people = await store.people();
-    notifyListeners();
-  }
-
-  Future<void> saveGroup(Group g) async {
-    await store.saveGroup(g);
-    groups = await store.groups();
-    // Bills shared with this group re-split for everyone now in it (past payments stay as they were).
-    for (final i in plans.where((i) => i.splitGroup == g.id && !i.archived).toList()) {
-      await store.savePlan(i.copyWith(splitWith: g.members));
-    }
-    plans = await store.plans();
-    notifyListeners();
-  }
-
-  Deal? dealByGid(String gid) {
-    for (final d in deals) {
-      if (d.gid == gid) return d;
-    }
-    return null;
-  }
-
-  Entry? entryForDeal(String gid) {
-    for (final e in entries) {
-      if (e.dealId == gid || e.link == 'd:$gid') return e;
-    }
-    return null;
-  }
+  // ---------------- plan deposits ----------------
 
   /// Deposit returned (fully or partly): logs it as money received and closes the deposit.
   Future<void> depositBack(PlanItem item, {required int paise, DateTime? at}) async {
@@ -642,163 +553,6 @@ class AppState extends ChangeNotifier {
       );
     }
     await savePlanItem(item.copyWith(archived: true));
-  }
-
-  /// The employer / company you get reimbursed by (made on first use; rename it in People).
-  Future<String> companyId() async {
-    for (final x in people) {
-      if (x.isCompany && !x.archived) return x.id;
-    }
-    final c = Person(id: newGid(), name: 'Office', color: 0xFF5AB4FF, createdAt: now(), kind: 'company');
-    await savePerson(c);
-    return c.id;
-  }
-
-  /// You paid something the company will pay back: not your spending, "Office owes you" until received.
-  Future<Deal> addReimbursable({
-    required String title,
-    required int paise,
-    required String category,
-    required DateTime at,
-    String note = '',
-  }) async {
-    final cid = await companyId();
-    return addDeal(
-      Deal(
-        gid: newGid(),
-        title: title,
-        total: paise,
-        payer: me,
-        shares: {cid: paise},
-        mode: SplitMode.exact,
-        at: at,
-        note: note,
-        category: category,
-        createdAt: now(),
-      ),
-    );
-  }
-
-  /// Your balance with a person across everything (positive = they owe you).
-  int balanceOf(String personId) => balanceWith(personId, deals);
-
-  /// Everyone you have an open balance with, biggest first.
-  List<MapEntry<String, int>> get balances {
-    final out = <MapEntry<String, int>>[];
-    for (final x in activePeople) {
-      final b = balanceOf(x.id);
-      if (b != 0) out.add(MapEntry(x.id, b));
-    }
-    out.sort((a, b) => b.value.abs().compareTo(a.value.abs()));
-    return out;
-  }
-
-  int get youGet => balances.where((e) => e.value > 0).fold(0, (a, e) => a + e.value);
-  int get youOwe => balances.where((e) => e.value < 0).fold(0, (a, e) => a - e.value);
-
-  /// Deals that matter between you and one person (both involved).
-  List<Deal> dealsWith(String personId) => deals.where((d) => d.involvesMe && d.involves(personId)).toList();
-
-  List<Deal> dealsInGroup(String groupId) => deals.where((d) => d.groupId == groupId).toList();
-
-  /// Records a deal and, when you have a share of a split, your share as a Spent entry linked to it.
-  Future<Deal> addDeal(Deal d, {String? planLink, String? method}) async {
-    final saved = await store.addDeal(d);
-    deals = await store.currentDeals();
-    await _syncDealEntry(saved, planLink: planLink, method: method);
-    notifyListeners();
-    return saved;
-  }
-
-  Future<Deal> reviseDeal(Deal d) async {
-    final saved = await store.reviseDeal(d);
-    deals = await store.currentDeals();
-    await _syncDealEntry(saved);
-    notifyListeners();
-    return saved;
-  }
-
-  Future<Deal> setDealVoid(Deal d, bool voided) => reviseDeal(d.copyWith(voided: voided));
-
-  Future<List<Deal>> dealHistory(String gid) => store.dealHistory(gid);
-
-  /// Keeps "your share" in the ledger in step with the deal (spending counts only your part).
-  Future<void> _syncDealEntry(Deal d, {String? planLink, String? method}) async {
-    // Opening balances / PhonePe matching lines are balances only, never your spending.
-    final mine = d.kind == DealKind.split && d.category != openingCategory ? d.shareOf(me) : 0;
-    final existing = entryForDeal(d.gid);
-    if (existing == null) {
-      if (mine <= 0 || d.voided) return;
-      await add(
-        Entry(
-          gid: newGid(),
-          kind: EntryKind.spent,
-          paise: mine,
-          title: d.title,
-          category: d.category,
-          method: d.payer == me ? (method ?? usualMethod) : 'Paid by ${nameOf(d.payer)}',
-          at: d.at,
-          note: d.note,
-          createdAt: now(),
-          link: planLink ?? 'd:${d.gid}',
-          dealId: d.gid,
-        ),
-      );
-      return;
-    }
-    final next = existing.copyWith(
-      paise: mine > 0 ? mine : existing.paise,
-      title: d.title,
-      category: d.category,
-      at: d.at,
-      note: d.note,
-      voided: d.voided || mine <= 0,
-    );
-    if (Entry.diff(existing, next, rupees).isNotEmpty) await revise(next);
-  }
-
-  /// PhonePe-style "pay first, split after": turns an already-logged spend into a split.
-  /// Your share becomes the spend; the old line is voided (kept, crossed out) so nothing is counted twice.
-  Future<Deal?> splitExisting(Entry e, SplitConfig config) async {
-    final deal = buildSplit(
-      title: e.title,
-      total: e.paise,
-      config: config,
-      at: e.at,
-      category: e.category,
-      note: e.note,
-    );
-    if (deal == null) return null;
-    final saved = await addDeal(deal, method: e.method);
-    await revise(e.copyWith(voided: true, note: e.note.isEmpty ? 'Split later' : '${e.note} · split later'));
-    return saved;
-  }
-
-  /// Builds a split deal from the split editor's setup. Returns null if the numbers don't add up.
-  Deal? buildSplit({
-    required String title,
-    required int total,
-    required SplitConfig config,
-    required DateTime at,
-    String category = 'Other',
-    String note = '',
-    String? gid,
-  }) {
-    final shares = computeShares(total, config);
-    if (shares == null) return null;
-    return Deal(
-      gid: gid ?? newGid(),
-      title: title,
-      total: total,
-      payer: config.payer,
-      shares: shares,
-      mode: config.mode,
-      groupId: config.groupId,
-      at: at,
-      note: note,
-      category: category,
-      createdAt: now(),
-    );
   }
 
   // ---------------- shortcuts ----------------

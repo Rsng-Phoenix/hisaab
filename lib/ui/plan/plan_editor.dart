@@ -14,7 +14,6 @@ import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
-import '../people/people_editors.dart' show PeoplePicker;
 import '../widgets/fields.dart';
 import '../widgets/effects.dart';
 
@@ -40,8 +39,6 @@ class _PlanEditorState extends State<PlanEditor> {
   late DateTime _due;
   late bool _spread;
   late String _category;
-  late List<String> _with; // others sharing it
-  String? _group;
   late bool _renews;
   late final TextEditingController _keep;
   late final TextEditingController _note;
@@ -68,8 +65,6 @@ class _PlanEditorState extends State<PlanEditor> {
     _due = i?.nextDue ?? (_goal ? addMonths(now, 6) : addMonths(DateTime(now.year, now.month, now.day), 1));
     _spread = i?.spread ?? true;
     _category = i?.category ?? 'Bills';
-    _with = [...?i?.splitWith];
-    _group = i?.splitGroup;
     _renews = i?.renews ?? true;
     _keep = TextEditingController(text: i == null || i.keep == 0 ? '' : paiseToTyped(i.keep));
     _note = TextEditingController(text: i?.note ?? '');
@@ -109,8 +104,6 @@ class _PlanEditorState extends State<PlanEditor> {
       archived: base?.archived ?? false,
       createdAt: base?.createdAt ?? DateTime.now(),
       note: _note.text.trim(),
-      splitWith: _goal ? const [] : _with,
-      splitGroup: _goal ? null : _group,
       renews: _goal || _deposit ? true : (_cycle == 0 ? true : _renews),
       keep: _deposit ? parsePaise(_keep.text) : 0,
       remindDays: _goal || _deposit ? null : _remind,
@@ -184,7 +177,6 @@ class _PlanEditorState extends State<PlanEditor> {
       cycleMonths: _cycle,
       nextDue: _due,
       spread: _spread,
-      splitWith: _with,
       renews: _renews,
       createdAt: DateTime.now(),
     );
@@ -253,7 +245,7 @@ class _PlanEditorState extends State<PlanEditor> {
             ),
           ],
         ),
-        FieldLabel(_goal ? 'Target amount' : (_deposit ? 'Deposit paid (total)' : 'Amount each time (whole bill)')),
+        FieldLabel(_goal ? 'Target amount' : (_deposit ? 'Deposit paid' : 'Amount each time')),
         MoneyField(controller: _amount, onChanged: (_) => setState(() {}), big: true, gst: !_goal && !_deposit),
         if (!_goal && !_deposit) ...[
           const FieldLabel('How often'),
@@ -331,26 +323,6 @@ class _PlanEditorState extends State<PlanEditor> {
             value: _spread,
             onChanged: (v) => setState(() => _spread = v),
           ),
-        ],
-        if (!_goal) ...[
-          const FieldLabel('Shared with'),
-          _SharePicker(
-            group: _group,
-            people: _with,
-            onChanged: (g, ppl) => setState(() {
-              _group = g;
-              _with = ppl;
-            }),
-          ),
-          if (_with.isNotEmpty && amount > 0) ...[
-            const SizedBox(height: 8),
-            Text(
-              _deposit
-                  ? 'Split ${_with.length + 1} ways: ${rupees(amount ~/ (_with.length + 1))} is yours.'
-                  : 'Split ${_with.length + 1} ways: you set aside only your ${rupees(((amount / (_with.length + 1) / 100).ceil()) * 100)}. Mark paid records the rest as owed to you.',
-              style: ts(12.5, 650, p.accent, height: 1.4),
-            ),
-          ],
         ],
         if (_deposit) ...[
           const FieldLabel('Kept when you leave (optional)'),
@@ -498,59 +470,6 @@ class _LookPickerState extends State<_LookPicker> {
         const SizedBox(height: 18),
         PrimaryButton(label: 'Done', icon: Icons.check_rounded, onTap: () => Navigator.pop(context, (_icon, _color))),
         const SizedBox(height: 8),
-      ],
-    );
-  }
-}
-
-/// Pick a group (everyone in it shares, and it follows the group if people join) or individual people.
-class _SharePicker extends StatelessWidget {
-  const _SharePicker({required this.group, required this.people, required this.onChanged});
-  final String? group;
-  final List<String> people;
-  final void Function(String? group, List<String> people) onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.of(context);
-    final p = context.pal;
-    final groups = s.activeGroups;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            PillChip(
-              dense: true,
-              label: 'Just me',
-              icon: Icons.person_rounded,
-              selected: people.isEmpty,
-              onTap: () => onChanged(null, const []),
-            ),
-            for (final g in groups)
-              PillChip(
-                dense: true,
-                label: '${g.name} · ${g.everyone.length}',
-                icon: planIcon(g.icon),
-                color: Color(g.color),
-                selected: group == g.id,
-                onTap: () => onChanged(g.id, g.members),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        Text('or pick people', style: ts(12, 600, p.textFaint)),
-        const SizedBox(height: 6),
-        PeoplePicker(
-          selected: people.toSet(),
-          onToggle: (id) {
-            final next = [...people];
-            next.contains(id) ? next.remove(id) : next.add(id);
-            onChanged(null, next);
-          },
-        ),
       ],
     );
   }

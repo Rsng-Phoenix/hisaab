@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/data/models.dart';
-import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/data/upi.dart';
 import 'package:hisaab/services/csv_io.dart';
@@ -19,25 +18,37 @@ void main() {
   test('sample file imports cleanly: every kind of row', () async {
     final plan = CsvIo.parse(CsvIo.sample());
     expect(plan.errors, isEmpty);
-    expect(plan.rows, hasLength(10));
+    expect(plan.splitSkipped, 0);
+    expect(plan.rows, hasLength(4));
     final s = await fresh();
     final msg = await CsvIo.apply(s, plan);
-    expect(msg, contains('Added 10'));
-    expect(msg, contains('2 new people'));
-    final ravi = s.people.firstWhere((p) => p.name == 'Ravi').id;
-    final asha = s.people.firstWhere((p) => p.name == 'Asha').id;
-    // Dinner 1200 / 3 (Ravi owes 400) + movie Ravi paid (you owe 450) + lent 500 - got back 500
-    expect(s.balanceOf(ravi), 40000 - 45000);
-    // Dinner 400 - borrowed 200 + paid back 200
-    expect(s.balanceOf(asha), 40000);
+    expect(msg, 'Added 4');
+    expect(s.entries.where((e) => e.kind == EntryKind.moved).single.title, 'Monthly SIP');
     // Again: nothing doubles.
     final again = await CsvIo.apply(s, CsvIo.parse(CsvIo.sample()));
-    expect(again, contains('skipped 10'));
+    expect(again, contains('skipped 4'));
+  });
+
+  test('older export with split and loan rows: plain rows come in, the rest is left out', () async {
+    const old =
+        'Date,Time,Type,Name,Amount,Category,Paid via,Note,Starred,Person,Split with,Paid by,Your share,Group,Status\r\n'
+        '2026-11-20,09:15,Spent,Chai,45,Food,GPay,,,,,,,,\r\n'
+        '2026-11-21,21:00,Spent,Dinner,1200,Food,POP,,,,Asha; Ravi,You,,,\r\n'
+        '2026-11-05,12:00,Lent,Cab fare,500,Other,,,,Ravi,,,,,\r\n'
+        '2026-11-09,19:00,Got back,Ravi paid me,500,Other,,,,Ravi,,,,,\r\n'
+        '2026-11-01,10:00,Received,Salary,25000,Salary,Bank,,,,,,,,\r\n';
+    final plan = CsvIo.parse(old);
+    expect(plan.errors, isEmpty);
+    expect(plan.rows.map((r) => r.name), ['Chai', 'Salary']);
+    expect(plan.splitSkipped, 3);
+    final s = await fresh();
+    final msg = await CsvIo.apply(s, plan);
+    expect(msg, 'Added 2 · 3 split / loan rows left out');
+    expect(s.entries, hasLength(2));
   });
 
   test('export -> import into a fresh Hisaab gives the same numbers', () async {
     final a = await fresh();
-    await a.savePerson(Person(id: 'r', name: 'Ravi', color: 0, createdAt: now));
     final chai = await a.add(
       Entry(
         gid: newGid(),
@@ -65,54 +76,19 @@ void main() {
           ),
         )
         .then((e) => a.setVoid(e, true));
-    await a.addDeal(
-      a.buildSplit(
-        title: 'Dinner',
-        total: 120000,
-        config: const SplitConfig(payer: me, people: [me, 'r']),
-        at: DateTime(2026, 11, 21, 21),
-        category: 'Food',
-      )!,
-      method: 'POP',
-    );
-    await a.addDeal(
-      Deal(
-        gid: newGid(),
-        title: 'Cab',
-        total: 50000,
-        payer: me,
-        shares: const {'r': 50000},
-        at: DateTime(2026, 11, 5),
-        createdAt: now,
-      ),
-    );
-    await a.addDeal(
-      Deal(
-        gid: newGid(),
-        kind: DealKind.settle,
-        title: 'Ravi paid',
-        total: 20000,
-        payer: 'r',
-        shares: const {me: 20000},
-        at: DateTime(2026, 11, 9),
-        createdAt: now,
-      ),
-    );
 
     final text = CsvIo.encode(CsvIo.exportRows(a));
     final b = await fresh();
     final plan = CsvIo.parse(text);
     expect(plan.errors, isEmpty);
     await CsvIo.apply(b, plan);
-    final rb = b.people.firstWhere((p) => p.name == 'Ravi').id;
-    expect(b.balanceOf(rb), a.balanceOf('r'));
     expect(b.picture(b.currentPeriod).spent, a.picture(a.currentPeriod).spent);
     expect(b.entries.where((e) => e.voided), hasLength(1));
     final chaiB = b.entries.firstWhere((e) => e.title == 'Chai');
     expect(chaiB.at, chai.at);
     expect(chaiB.method, 'GPay');
     expect(chaiB.important, isTrue);
-    expect(b.entries.firstWhere((e) => e.title == 'Dinner').method, 'POP');
+    expect(CsvIo.exportRows(b).first, CsvIo.headers);
   });
 
   test('dates, times and amounts in common formats', () {

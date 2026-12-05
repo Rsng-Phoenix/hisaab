@@ -2,7 +2,7 @@
 import 'plan_math.dart';
 
 /// The lines of a month's sum: money in, minus each way it went out.
-enum Line { moneyIn, committed, savings, people, deposits, spent }
+enum Line { moneyIn, committed, savings, deposits, spent }
 
 /// One amount inside a [Line]: an entry, a shared bill, a plan item, or the monthly income.
 ///
@@ -24,7 +24,6 @@ class Part {
   final Line line;
   final String title;
 
-  /// Signed for [Line.people]: positive when money went to people, negative when they paid for you.
   final int paise;
   final DateTime at;
   final String category;

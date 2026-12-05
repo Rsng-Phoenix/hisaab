@@ -1,4 +1,5 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -6,7 +7,6 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import 'models.dart';
-import 'people_models.dart';
 import 'plan_models.dart';
 import 'sms_record.dart';
 
@@ -22,14 +22,6 @@ abstract class LedgerStore {
   Future<void> savePlan(PlanItem item);
   Future<List<PeriodClose>> closes();
   Future<void> addClose(PeriodClose c);
-  Future<List<Person>> people();
-  Future<void> savePerson(Person p);
-  Future<List<Group>> groups();
-  Future<void> saveGroup(Group g);
-  Future<List<Deal>> currentDeals();
-  Future<List<Deal>> dealHistory(String gid);
-  Future<Deal> addDeal(Deal d);
-  Future<Deal> reviseDeal(Deal d);
 
   /// Bank SMS already handled (see [SmsRecord]). Filter by [ref], [key] or [status].
   Future<List<SmsRecord>> smsRecords({String? ref, String? key, SmsStatus? status});
@@ -55,7 +47,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -172,6 +164,7 @@ class SqlLedgerStore implements LedgerStore {
     }
     if (from < 3) {
       // v3 (People update): people, groups, deals between people. Additive only.
+      // Split / groups were removed in v1.15.0; these tables stay (never dropped) but nothing reads them.
       await db.execute('''
         CREATE TABLE people(
           id TEXT PRIMARY KEY,
@@ -268,7 +261,23 @@ class SqlLedgerStore implements LedgerStore {
       await db.execute('CREATE INDEX sms_seen_ref ON sms_seen(ref)');
       await db.execute('CREATE INDEX sms_seen_status ON sms_seen(status)');
     }
-    // Future versions: `if (from < 8) { ... }` - additive only.
+    if (from < 8 && from >= 4) {
+      // v8 (v1.15.0, splitting removed): a bill or deposit that was shared now holds only your part,
+      // so Plan sets aside the same amount as before. One-time; a safety copy was made above.
+      final shared = await db.query('plans', where: "split_with IS NOT NULL AND split_with != '[]'");
+      for (final r in shared) {
+        final n = (jsonDecode(r['split_with'] as String) as List).length + 1;
+        final paise = r['paise'] as int;
+        final keep = (r['keep'] as int?) ?? 0;
+        await db.update(
+          'plans',
+          {'paise': ((paise / n / 100).ceil()) * 100, 'keep': keep ~/ n, 'split_with': '[]', 'split_group': null},
+          where: 'id = ?',
+          whereArgs: [r['id']],
+        );
+      }
+    }
+    // Future versions: `if (from < 9) { ... }` - additive only.
   }
 
   /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).
@@ -344,11 +353,6 @@ class SqlLedgerStore implements LedgerStore {
   @override
   Future<void> addClose(PeriodClose c) async => _db.insert('period_closes', c.toRow());
 
-  Future<void> _upsert(String table, String id, Map<String, Object?> row) async {
-    final n = await _db.update(table, row, where: 'id = ?', whereArgs: [id]);
-    if (n == 0) await _db.insert(table, row);
-  }
-
   @override
   Future<List<SmsRecord>> smsRecords({String? ref, String? key, SmsStatus? status}) async {
     final filters = <String, Object>{'ref': ?ref, 'key': ?key, 'status': ?status?.name};
@@ -414,43 +418,6 @@ class SqlLedgerStore implements LedgerStore {
     }
     await File(backupPath).copy(live);
   }
-
-  @override
-  Future<List<Person>> people() async =>
-      (await _db.query('people', orderBy: 'name COLLATE NOCASE')).map(Person.fromRow).toList();
-
-  @override
-  Future<void> savePerson(Person p) => _upsert('people', p.id, p.toRow());
-
-  @override
-  Future<List<Group>> groups() async =>
-      (await _db.query('people_groups', orderBy: 'created_at DESC')).map(Group.fromRow).toList();
-
-  @override
-  Future<void> saveGroup(Group g) => _upsert('people_groups', g.id, g.toRow());
-
-  @override
-  Future<List<Deal>> currentDeals() async =>
-      (await _db.query('deals', where: 'current = 1', orderBy: 'at DESC, id DESC')).map(Deal.fromRow).toList();
-
-  @override
-  Future<List<Deal>> dealHistory(String gid) async =>
-      (await _db.query('deals', where: 'gid = ?', whereArgs: [gid], orderBy: 'rev ASC')).map(Deal.fromRow).toList();
-
-  @override
-  Future<Deal> addDeal(Deal d) async {
-    final id = await _db.insert('deals', d.toRow(rev: 1, createdAt: DateTime.now()));
-    return Deal.fromRow((await _db.query('deals', where: 'id = ?', whereArgs: [id])).single);
-  }
-
-  @override
-  Future<Deal> reviseDeal(Deal d) => _db.transaction((tx) async {
-    final latest = await tx.rawQuery('SELECT MAX(rev) AS r FROM deals WHERE gid = ?', [d.gid]);
-    final rev = ((latest.first['r'] as int?) ?? 0) + 1;
-    await tx.update('deals', {'current': 0}, where: 'gid = ? AND current = 1', whereArgs: [d.gid]);
-    final id = await tx.insert('deals', d.toRow(rev: rev, createdAt: DateTime.now()));
-    return Deal.fromRow((await tx.query('deals', where: 'id = ?', whereArgs: [id])).single);
-  });
 }
 
 /// In-memory store with the same rules; used by tests and screenshot rendering.
@@ -517,46 +484,6 @@ class MemoryLedgerStore implements LedgerStore {
   @override
   Future<void> addClose(PeriodClose c) async => _closes.add(c);
 
-  final _people = <String, Person>{};
-  final _groups = <String, Group>{};
-  final _deals = <Deal>[];
-  final _dealCurrent = <int, bool>{};
-  int _dealId = 0;
-
-  @override
-  Future<List<Person>> people() async =>
-      _people.values.toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-
-  @override
-  Future<void> savePerson(Person p) async => _people[p.id] = p;
-
-  @override
-  Future<List<Group>> groups() async => _groups.values.toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-  @override
-  Future<void> saveGroup(Group g) async => _groups[g.id] = g;
-
-  @override
-  Future<List<Deal>> currentDeals() async => _deals.where((d) => _dealCurrent[d.rowId] == true).toList()
-    ..sort((a, b) {
-      final c = b.at.compareTo(a.at);
-      return c != 0 ? c : b.rowId!.compareTo(a.rowId!);
-    });
-
-  @override
-  Future<List<Deal>> dealHistory(String gid) async =>
-      _deals.where((d) => d.gid == gid).toList()..sort((a, b) => a.rev.compareTo(b.rev));
-
-  Deal _insertDeal(Deal d, int rev) {
-    final row = Deal.fromRow({...d.toRow(rev: rev, createdAt: _clock()), 'id': ++_dealId});
-    _deals.add(row);
-    _dealCurrent[row.rowId!] = true;
-    return row;
-  }
-
-  @override
-  Future<Deal> addDeal(Deal d) async => _insertDeal(d, 1);
-
   @override
   Future<bool> snapshotTo(String path) async => false;
 
@@ -565,19 +492,15 @@ class MemoryLedgerStore implements LedgerStore {
   @override
   Future<List<SmsRecord>> smsRecords({String? ref, String? key, SmsStatus? status}) async =>
       _sms.values
-          .where((r) => (ref == null || r.ref == ref) && (key == null || r.key == key) && (status == null || r.status == status))
+          .where(
+            (r) =>
+                (ref == null || r.ref == ref) &&
+                (key == null || r.key == key) &&
+                (status == null || r.status == status),
+          )
           .toList()
         ..sort((a, b) => b.at.compareTo(a.at));
 
   @override
   Future<void> saveSms(SmsRecord r) async => _sms[r.key] = r;
-
-  @override
-  Future<Deal> reviseDeal(Deal d) async {
-    final h = await dealHistory(d.gid);
-    for (final x in h) {
-      _dealCurrent[x.rowId!] = false;
-    }
-    return _insertDeal(d, (h.isEmpty ? 0 : h.last.rev) + 1);
-  }
 }

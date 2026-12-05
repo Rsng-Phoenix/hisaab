@@ -10,6 +10,7 @@ import '../../logic/breakdown.dart';
 import '../../logic/period.dart';
 import '../../logic/plan_math.dart';
 import '../../state/app_state.dart';
+import '../../state/owes.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../breakdown/breakdown_view.dart';
@@ -25,9 +26,9 @@ import 'import_banner.dart';
 import 'overspend_card.dart';
 
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key, required this.onSeeAll, this.onPeople});
+  const HomeScreen({super.key, required this.onSeeAll, this.onOwes});
   final VoidCallback onSeeAll;
-  final VoidCallback? onPeople;
+  final VoidCallback? onOwes;
 
   String _greeting(DateTime t) {
     if (t.hour < 5) return 'Up late';
@@ -129,11 +130,11 @@ class HomeScreen extends StatelessWidget {
                   index: i++,
                   child: next == null ? const _NextUpEmpty() : _NextUpCard(next: next),
                 ),
-                if (state.youGet != 0 || state.youOwe != 0) ...[
+                if (state.owedTotal > 0) ...[
                   const SizedBox(height: 10),
                   FadeSlideIn(
                     index: i++,
-                    child: _PeopleLine(get: state.youGet, owe: state.youOwe, onTap: onPeople),
+                    child: _OwedLine(total: state.owedTotal, onTap: onOwes),
                   ),
                 ],
                 const SizedBox(height: 22),
@@ -236,7 +237,7 @@ class _HeroCard extends StatelessWidget {
         RingSegment(pic.spent.toDouble(), p.coral),
         RingSegment(pic.committed.toDouble(), p.amber),
         RingSegment(pic.savingsBucket.toDouble(), p.sky),
-        RingSegment((pic.withPeople > 0 ? pic.withPeople : 0).toDouble() + pic.deposits, p.violet),
+        RingSegment(pic.deposits.toDouble(), p.violet),
         RingSegment(pic.left > 0 ? pic.left.toDouble() : 0, p.mint),
       ],
       child: Column(
@@ -268,7 +269,6 @@ class _HeroCard extends StatelessWidget {
         _Legend(line: Line.spent, value: pic.spent, period: period),
         _Legend(line: Line.committed, value: pic.committed, period: period),
         if (pic.savingsBucket > 0) _Legend(line: Line.savings, value: pic.savingsBucket, period: period),
-        if (pic.withPeople != 0) _Legend(line: Line.people, value: pic.withPeople, period: period),
         if (pic.deposits > 0) _Legend(line: Line.deposits, value: pic.deposits, period: period),
       ],
     );
@@ -507,10 +507,9 @@ class _NextUpCard extends StatelessWidget {
   }
 }
 
-class _PeopleLine extends StatelessWidget {
-  const _PeopleLine({required this.get, required this.owe, this.onTap});
-  final int get;
-  final int owe;
+class _OwedLine extends StatelessWidget {
+  const _OwedLine({required this.total, this.onTap});
+  final int total;
   final VoidCallback? onTap;
 
   @override
@@ -522,22 +521,15 @@ class _PeopleLine extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(Icons.people_alt_rounded, size: 20, color: p.sky),
+            Icon(Icons.handshake_rounded, size: 20, color: p.sky),
             const SizedBox(width: 10),
             Expanded(
               child: Text.rich(
                 TextSpan(
                   style: ts(13.5, 650, p.textDim),
                   children: [
-                    if (get > 0) ...[
-                      const TextSpan(text: 'Owed to you '),
-                      TextSpan(text: rupees(get), style: ts(13.5, 800, p.mint)),
-                    ],
-                    if (get > 0 && owe > 0) const TextSpan(text: '  ·  '),
-                    if (owe > 0) ...[
-                      const TextSpan(text: 'You owe '),
-                      TextSpan(text: rupees(owe), style: ts(13.5, 800, p.coral)),
-                    ],
+                    const TextSpan(text: 'Owed to you '),
+                    TextSpan(text: rupees(total), style: ts(13.5, 800, p.mint)),
                   ],
                 ),
                 maxLines: 1,

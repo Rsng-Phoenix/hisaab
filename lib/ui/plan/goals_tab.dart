@@ -97,7 +97,7 @@ class GoalsTab extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
             child: Text(
-              'Coming back to you: ${rupees(s.activeDeposits.fold<int>(0, (a, d) => a + d.myRefund))}',
+              'Coming back to you: ${rupees(s.activeDeposits.fold<int>(0, (a, d) => a + d.refund))}',
               style: ts(13, 700, p.mint),
             ),
           ),
@@ -192,11 +192,7 @@ class _DepositCard extends StatelessWidget {
                 children: [
                   Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 700, p.text)),
                   Text(
-                    [
-                      'Paid ${rupees(i.paise)}',
-                      if (i.keep > 0) '${rupees(i.keep)} kept',
-                      if (i.shared) '${i.splitWith.length + 1} people',
-                    ].join(' · '),
+                    ['Paid ${rupees(i.paise)}', if (i.keep > 0) '${rupees(i.keep)} kept'].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: ts(12.5, 600, p.textDim),
@@ -207,7 +203,7 @@ class _DepositCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(rupees(i.myRefund), style: ts(15, 800, p.mint, tabular: true)),
+                Text(rupees(i.refund), style: ts(15, 800, p.mint, tabular: true)),
                 Text('back to you', style: ts(11.5, 600, p.textFaint)),
               ],
             ),

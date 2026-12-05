@@ -156,13 +156,6 @@ class PlanCard extends StatelessWidget {
                   Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 700, p.text)),
                   const SizedBox(height: 2),
                   Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 650, statusColor)),
-                  if (!compact && i.shared)
-                    Text(
-                      'Your share ${rupees(i.myPaise)} · ${i.splitWith.length + 1} people',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ts(12, 500, p.textDim),
-                    ),
                   if (!compact && i.usesSpread)
                     Text(
                       _savingLine(i, s.now(), s.profile.salaryDay, ready),
@@ -232,27 +225,14 @@ List<_Section> _sections(AppState s, List<PlanItem> items) {
   final per = s.currentPeriod;
   int mine(List<PlanItem> xs) => xs.fold(0, (a, i) => a + i.slot(per, now, s.entries, s.profile.salaryDay).reserve);
   final out = <_Section>[];
-  final byGroup = <String, List<PlanItem>>{};
-  final sharedLoose = <PlanItem>[];
   final family = <PlanItem>[];
   final mineList = <PlanItem>[];
   for (final i in items) {
-    if (i.splitGroup != null && s.groupById(i.splitGroup!) != null) {
-      byGroup.putIfAbsent(i.splitGroup!, () => []).add(i);
-    } else if (i.shared) {
-      sharedLoose.add(i);
-    } else if (i.category == 'Family') {
+    if (i.category == 'Family') {
       family.add(i);
     } else {
       mineList.add(i);
     }
-  }
-  byGroup.forEach((gid, xs) {
-    final g = s.groupById(gid)!;
-    out.add(_Section(g.name, planIcon(g.icon), Color(g.color), xs, mine(xs)));
-  });
-  if (sharedLoose.isNotEmpty) {
-    out.add(_Section('Shared', Icons.people_alt_rounded, const Color(0xFF5AB4FF), sharedLoose, mine(sharedLoose)));
   }
   if (mineList.isNotEmpty) {
     out.add(_Section('Mine', Icons.person_rounded, const Color(0xFF3BE3A6), mineList, mine(mineList)));

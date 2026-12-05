@@ -102,6 +102,11 @@ class _CsvPreviewState extends State<_CsvPreview> {
         ),
         const SizedBox(height: 4),
         Text('Only adds. Anything already in Hisaab is skipped.', style: ts(12.5, 500, p.textDim)),
+        if (plan.splitSkipped > 0)
+          Text(
+            '${plan.splitSkipped} split / loan rows from an older export are left out (splitting was removed).',
+            style: ts(12.5, 500, p.textDim, height: 1.4),
+          ),
         if (plan.errors.isNotEmpty) ...[
           const FieldLabel('Skipped lines'),
           for (final e in plan.errors.take(12)) Text('• $e', style: ts(12.5, 600, p.coral, height: 1.4)),
@@ -116,8 +121,7 @@ class _CsvPreviewState extends State<_CsvPreview> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${f.format(r.at)} · ${r.type} · ${r.name.isEmpty ? r.category : r.name}'
-                      '${r.splitWith.isNotEmpty ? ' (split)' : ''}${r.person.isNotEmpty ? ' · ${r.person}' : ''}',
+                      '${f.format(r.at)} · ${r.type} · ${r.name.isEmpty ? r.category : r.name}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ts(13, 600, p.text),
@@ -279,14 +283,14 @@ class _DataPageState extends State<DataPage> {
           action(
             Icons.table_chart_rounded,
             'Export to Excel / Sheets (CSV)',
-            'Every spend, income, split, loan and settle-up with date, time, category and app. Imports back as is.',
+            'Every spend, income and saving with date, time, category and app. Imports back as is.',
             () => _run(() => CsvIo.export(s)),
             c: p.sky,
           ),
           action(
             Icons.picture_as_pdf_rounded,
             'PDF statement · ${cur.label}',
-            'Summary, where it went, every entry and people',
+            'Summary, where it went and every entry',
             () => _run(() => Exporter.pdf(s, cur)),
             c: p.coral,
           ),

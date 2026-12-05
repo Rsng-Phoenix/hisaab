@@ -24,8 +24,6 @@ class PlanItem {
     this.archived = false,
     required this.createdAt,
     this.note = '',
-    this.splitWith = const [],
-    this.splitGroup,
     this.renews = true,
     this.keep = 0,
     this.remindDays,
@@ -51,12 +49,6 @@ class PlanItem {
   final DateTime createdAt;
   final String note;
 
-  /// Other people sharing this bill / deposit equally with you (empty = only you).
-  final List<String> splitWith;
-
-  /// Group the shared bill belongs to (payments get recorded in that group).
-  final String? splitGroup;
-
   /// false = prepaid plan that simply ends on [nextDue] (no renewal, nothing to save for).
   final bool renews;
 
@@ -66,26 +58,13 @@ class PlanItem {
   /// Reminder for this bill: null = follow Settings > Reminders, -1 = none, otherwise days before.
   final int? remindDays;
 
-  /// Deposits: what comes back to you (after [keep], your equal share).
-  int get myRefund {
-    final back = paise - keep;
-    if (back <= 0) return 0;
-    final n = splitWith.length + 1;
-    return back ~/ n;
-  }
+  /// Deposits: what comes back to you (after [keep]).
+  int get refund => paise > keep ? paise - keep : 0;
 
   bool get repeats => cycleMonths > 0;
   bool get isGoal => type == PlanType.goal;
   bool get isDeposit => type == PlanType.deposit;
   bool get isPayment => type == PlanType.payment;
-  bool get shared => splitWith.isNotEmpty;
-
-  /// Your part of the amount when it's shared equally (rounded up to the rupee).
-  int get myPaise {
-    if (splitWith.isEmpty) return paise;
-    final n = splitWith.length + 1;
-    return ((paise / n / 100).ceil()) * 100;
-  }
 
   PlanItem copyWith({
     PlanType? type,
@@ -99,9 +78,6 @@ class PlanItem {
     String? category,
     bool? archived,
     String? note,
-    List<String>? splitWith,
-    String? splitGroup,
-    bool clearSplitGroup = false,
     bool? renews,
     int? keep,
     int? remindDays,
@@ -120,8 +96,6 @@ class PlanItem {
     archived: archived ?? this.archived,
     createdAt: createdAt,
     note: note ?? this.note,
-    splitWith: splitWith ?? this.splitWith,
-    splitGroup: clearSplitGroup ? null : (splitGroup ?? this.splitGroup),
     renews: renews ?? this.renews,
     keep: keep ?? this.keep,
     remindDays: clearRemind ? null : (remindDays ?? this.remindDays),
@@ -141,8 +115,6 @@ class PlanItem {
     'archived': archived ? 1 : 0,
     'created_at': createdAt.millisecondsSinceEpoch,
     'note': note,
-    'split_with': jsonEncode(splitWith),
-    'split_group': splitGroup,
     'renews': renews ? 1 : 0,
     'keep': keep,
     'remind': remindDays,
@@ -162,10 +134,6 @@ class PlanItem {
     archived: (r['archived'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
     note: r['note'] as String,
-    splitWith: r['split_with'] == null
-        ? const []
-        : (jsonDecode(r['split_with'] as String) as List<dynamic>).cast<String>(),
-    splitGroup: r['split_group'] as String?,
     renews: (r['renews'] as int? ?? 1) == 1,
     keep: r['keep'] as int? ?? 0,
     remindDays: r['remind'] as int?,

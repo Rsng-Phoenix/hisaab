@@ -20,15 +20,15 @@ void main() {
         {'n': 'PF', 'p': 200000, 'd': true},
       ],
     },
+    // Files from before v1.15.0 can still carry these; they are ignored now.
     'people': [
       {'id': 'a', 'name': 'Asha'},
-      {'id': 'b', 'name': 'Bala'},
     ],
     'groups': [
       {
         'id': 'g',
         'name': 'Flat',
-        'members': ['a', 'b'],
+        'members': ['a'],
       },
     ],
     'deals': [
@@ -38,17 +38,11 @@ void main() {
         'total': 10000,
         'payer': 'me',
         'shares': {'a': 10000},
-        'group': 'g',
         'category': 'Opening balance',
       },
-      {
-        'gid': 'd2',
-        'title': 'Phone',
-        'total': 1800000,
-        'payer': 'me',
-        'shares': {'b': 1800000},
-        'category': 'Opening balance',
-      },
+    ],
+    'entries': [
+      {'gid': 'e1', 'kind': 'spent', 'paise': 25000, 'title': 'Groceries', 'at': '2026-11-10T12:00:00'},
     ],
   };
 
@@ -59,25 +53,24 @@ void main() {
     return ImportFile(f, data);
   }
 
-  test('imports once, skips duplicates, renames the file', () async {
+  test('imports once, skips duplicates, renames the file; old people and splits are ignored', () async {
     final s = AppState(MemoryLedgerStore(), clock: () => now);
     await s.load();
     await s.saveProfile(s.profile.copyWith(onboarded: true, since: DateTime(2026, 11, 22, 10), monthlyPaise: 100));
     final f = await file(sample());
     final msg = await Importer.apply(s, f);
-    expect(msg, contains('2 people'));
+    expect(msg, 'Added 1 entries');
     expect(s.profile.salaryDay, 25);
     expect(s.profile.monthlyPaise, 2507200);
     expect(s.plan.salaryNet, 2507200);
-    expect(s.youGet, 1810000);
     expect(await File('${f.file.path}.imported').exists(), isTrue);
 
     final again = await Importer.apply(s, await file(sample()));
     expect(again, 'Settings updated');
-    expect(s.deals, hasLength(2));
+    expect(s.entries, hasLength(1));
   });
 
-  test('every month counts salary, even the one you started in; opening balances move no cash', () async {
+  test('every month counts salary, even the one you started in', () async {
     final s = AppState(MemoryLedgerStore(), clock: () => now);
     await s.load();
     await s.saveProfile(s.profile.copyWith(onboarded: true, since: DateTime(2026, 11, 22, 10)));
@@ -86,47 +79,8 @@ void main() {
     expect(p.start, DateTime(2026, 10, 25));
     final pic = s.picture(p);
     expect(pic.income, 2507200);
-    expect(pic.withPeople, 0);
-    expect(pic.left, 2507200 - pic.committed);
+    expect(pic.spent, 25000); // the 10 Nov groceries count in this month
+    expect(pic.left, 2507200 - pic.committed - 25000);
     expect(s.plan.startBalance, 910964); // kept as a note, not used in the maths
-  });
-
-  test('history from earlier in the month counts; opening lines are not spending', () async {
-    final s = AppState(MemoryLedgerStore(), clock: () => now);
-    await s.load();
-    await s.saveProfile(s.profile.copyWith(onboarded: true, since: DateTime(2026, 11, 22, 15)));
-    await Importer.apply(s, await file(sample()));
-    final data = {
-      'hisaab_import': 1,
-      'void_deals': ['d1'],
-      'deals': [
-        {
-          'gid': 'h1',
-          'title': 'Groceries',
-          'total': 40000,
-          'payer': 'me',
-          'shares': {'me': 10000, 'a': 30000},
-          'group': 'g',
-          'at': '2026-11-10T12:00:00',
-          'category': 'Groceries',
-        },
-        {
-          'gid': 'h2',
-          'title': 'Match',
-          'total': 5000,
-          'payer': 'a',
-          'shares': {'me': 5000},
-          'category': 'Opening balance',
-        },
-      ],
-    };
-    await Importer.apply(s, await file(data));
-    expect(s.dealByGid('d1')!.voided, isTrue);
-    expect(s.entries.where((e) => e.title == 'Groceries'), hasLength(1)); // your share, dated 10 Nov
-    expect(s.entries.where((e) => e.title == 'Match'), isEmpty);
-    final pic = s.picture(s.currentPeriod);
-    expect(pic.spent, 10000); // your share of the 10 Nov groceries counts in November
-    expect(pic.withPeople, 30000); // you paid the others' part; it comes back
-    expect(pic.left, 2507200 - pic.committed - 10000 - 30000);
   });
 }

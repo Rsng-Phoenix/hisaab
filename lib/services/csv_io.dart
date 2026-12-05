@@ -9,18 +9,14 @@ import 'package:share_plus/share_plus.dart';
 import '../data/categories.dart';
 import '../data/models.dart';
 import '../data/money.dart';
-import '../data/people_models.dart';
-import '../data/store.dart';
 import '../state/app_state.dart';
 
 /// One CSV layout for export AND import, so an exported file can be edited in Excel / Sheets and imported back.
 ///
-/// Columns: Date, Time, Type, Name, Amount, Category, Paid via, Note, Starred, Person, Split with, Paid by,
-///          Your share, Group, Status
+/// Columns: Date, Time, Type, Name, Amount, Category, Paid via, Note, Starred, Status
 /// Types:   Spent, Received, Saved (moved to your savings)
-///          Lent, Borrowed, Got back, Paid back (money with one Person)
-///          A Spent row with "Split with" (names separated by ;) is a shared bill: Amount = whole bill,
-///          Paid by = You or a name, Your share = optional (else split equally).
+/// Files exported before v1.15.0 may also have split / loan rows (Lent, Borrowed, Got back, Paid back, or a
+/// Spent row with "Split with"): splitting was removed, so those rows are skipped and counted.
 class CsvIo {
   static const headers = [
     'Date',
@@ -32,11 +28,6 @@ class CsvIo {
     'Paid via',
     'Note',
     'Starred',
-    'Person',
-    'Split with',
-    'Paid by',
-    'Your share',
-    'Group',
     'Status',
   ];
 
@@ -55,9 +46,7 @@ class CsvIo {
   static List<List<Object?>> exportRows(AppState s) {
     final d = DateFormat('yyyy-MM-dd'), t = DateFormat('HH:mm');
     final rows = <(DateTime, List<Object?>)>[];
-    // Own entries that are not "your share" of a split (those are written as the split itself).
     for (final e in s.entries) {
-      if (e.dealId != null || (e.link?.startsWith('d:') ?? false)) continue;
       rows.add((
         e.at,
         [
@@ -70,88 +59,7 @@ class CsvIo {
           e.method,
           e.note,
           e.important ? 'yes' : '',
-          '',
-          '',
-          '',
-          '',
-          '',
           e.voided ? 'void' : '',
-        ],
-      ));
-    }
-    for (final x in s.deals) {
-      if (!x.involvesMe) continue;
-      final g = x.groupId == null ? '' : (s.groupById(x.groupId!)?.name ?? '');
-      final status = x.voided ? 'void' : '';
-      final mine = s.entryForDeal(x.gid);
-      if (x.kind == DealKind.settle) {
-        final to = x.shares.keys.first;
-        final iPaid = x.payer == me;
-        rows.add((
-          x.at,
-          [
-            d.format(x.at),
-            t.format(x.at),
-            iPaid ? 'Paid back' : 'Got back',
-            x.title,
-            _amt(x.total),
-            x.category,
-            '',
-            x.note,
-            '',
-            s.nameOf(iPaid ? to : x.payer),
-            '',
-            '',
-            '',
-            g,
-            status,
-          ],
-        ));
-        continue;
-      }
-      final loan = x.shares.length == 1 && !x.shares.containsKey(x.payer);
-      if (loan) {
-        final lent = x.payer == me;
-        rows.add((
-          x.at,
-          [
-            d.format(x.at),
-            t.format(x.at),
-            lent ? 'Lent' : 'Borrowed',
-            x.title,
-            _amt(x.total),
-            x.category,
-            '',
-            x.note,
-            '',
-            s.nameOf(lent ? x.shares.keys.first : x.payer),
-            '',
-            '',
-            '',
-            g,
-            status,
-          ],
-        ));
-        continue;
-      }
-      rows.add((
-        x.at,
-        [
-          d.format(x.at),
-          t.format(x.at),
-          'Spent',
-          x.title,
-          _amt(x.total),
-          x.category,
-          mine?.method ?? '',
-          x.note,
-          (mine?.important ?? false) ? 'yes' : '',
-          '',
-          x.shares.keys.where((k) => k != me).map(s.nameOf).join('; '),
-          x.payer == me ? 'You' : s.nameOf(x.payer),
-          _amt(x.shareOf(me)),
-          g,
-          status,
         ],
       ));
     }
@@ -175,55 +83,13 @@ class CsvIo {
   /// Sample to fill in: headers, one example of every kind of row, and how-to notes.
   static String sample() => encode([
     headers,
-    ['2026-11-20', '09:15', 'Spent', 'Chai and samosa', '45', 'Food', 'GPay', '', '', '', '', '', '', '', ''],
-    [
-      '2026-11-20',
-      '13:30',
-      'Spent',
-      'Blinkit order',
-      '640',
-      'Quick commerce',
-      'PhonePe',
-      'Groceries',
-      'yes',
-      '',
-      '',
-      '',
-      '',
-      '',
-      '',
-    ],
-    [
-      '2026-11-21',
-      '21:00',
-      'Spent',
-      'Dinner',
-      '1200',
-      'Food',
-      'POP',
-      'Split 3 ways',
-      '',
-      '',
-      'Asha; Ravi',
-      'You',
-      '',
-      '',
-      '',
-    ],
-    ['2026-11-21', '22:00', 'Spent', 'Movie', '900', 'Fun', '', 'Ravi paid', '', '', 'Ravi', 'Ravi', '450', '', ''],
-    ['2026-11-01', '10:00', 'Received', 'Salary', '25000', 'Salary', 'Bank', '', '', '', '', '', '', '', ''],
-    ['2026-11-02', '18:00', 'Saved', 'Monthly SIP', '3000', 'Investment', 'Bank', '', '', '', '', '', '', '', ''],
-    ['2026-11-05', '12:00', 'Lent', 'Cab fare', '500', 'Other', '', '', '', 'Ravi', '', '', '', '', ''],
-    ['2026-11-06', '12:00', 'Borrowed', 'Lunch money', '200', 'Other', '', '', '', 'Asha', '', '', '', '', ''],
-    ['2026-11-09', '19:00', 'Got back', 'Ravi paid me', '500', 'Other', '', '', '', 'Ravi', '', '', '', '', ''],
-    ['2026-11-10', '19:00', 'Paid back', 'Paid Asha', '200', 'Other', '', '', '', 'Asha', '', '', '', '', ''],
+    ['2026-11-20', '09:15', 'Spent', 'Chai and samosa', '45', 'Food', 'GPay', '', '', ''],
+    ['2026-11-20', '13:30', 'Spent', 'Blinkit order', '640', 'Quick commerce', 'PhonePe', 'Groceries', 'yes', ''],
+    ['2026-11-01', '10:00', 'Received', 'Salary', '25000', 'Salary', 'Bank', '', '', ''],
+    ['2026-11-02', '18:00', 'Saved', 'Monthly SIP', '3000', 'Investment', 'Bank', '', '', ''],
     [],
     ['# How to fill: one row per payment. Date as YYYY-MM-DD (or DD/MM/YYYY), Time as HH:MM (optional).'],
-    ['# Type: Spent, Received, Saved, Lent, Borrowed, Got back, Paid back. Amount in rupees (1200 or 1,200.50).'],
-    [
-      '# Shared bill: Type Spent + Split with (names separated by ;) + Paid by (You or a name). Your share is optional; empty = split equally.',
-    ],
-    ['# Lent / Borrowed / Got back / Paid back need a Person. New names are added to People automatically.'],
+    ['# Type: Spent, Received, Saved. Amount in rupees (1200 or 1,200.50). Starred: yes or empty.'],
     ['# Delete these example rows and the # lines before importing. Importing the same row twice is skipped.'],
   ]);
 
@@ -343,14 +209,14 @@ class CsvIo {
         out.errors.add('Line $line: amount missing');
         continue;
       }
-      const types = ['spent', 'received', 'moved', 'lent', 'borrowed', 'got back', 'paid back'];
-      if (!types.contains(type)) {
-        out.errors.add('Line $line: type "${get(r, 'type')}" not known');
+      // Old exports: loans, settle-ups and shared bills are money with people, which Hisaab no longer tracks.
+      const peopleTypes = ['lent', 'borrowed', 'got back', 'paid back'];
+      if (peopleTypes.contains(type) || (type == 'spent' && get(r, 'split with').isNotEmpty)) {
+        out.splitSkipped++;
         continue;
       }
-      final person = get(r, 'person');
-      if (['lent', 'borrowed', 'got back', 'paid back'].contains(type) && person.isEmpty) {
-        out.errors.add('Line $line: ${get(r, 'type')} needs a Person');
+      if (!['spent', 'received', 'moved'].contains(type)) {
+        out.errors.add('Line $line: type "${get(r, 'type')}" not known');
         continue;
       }
       out.rows.add(
@@ -364,14 +230,6 @@ class CsvIo {
           method: get(r, 'paid via'),
           note: get(r, 'note'),
           starred: ['yes', 'y', 'true', '1', '★'].contains(get(r, 'starred').toLowerCase()),
-          person: person,
-          splitWith: get(
-            r,
-            'split with',
-          ).split(RegExp(r'[;|]')).map((x) => x.trim()).where((x) => x.isNotEmpty).toList(),
-          paidBy: get(r, 'paid by'),
-          yourShare: _paise(get(r, 'your share')),
-          group: get(r, 'group'),
           voided: get(r, 'status').toLowerCase() == 'void',
         ),
       );
@@ -381,116 +239,36 @@ class CsvIo {
 
   /// Writes the rows into Hisaab. Rows already imported before (same fingerprint) are skipped.
   static Future<String> apply(AppState s, CsvImport plan) async {
-    var added = 0, skipped = 0, people = 0;
-    Future<String> personId(String name) async {
-      if (name.toLowerCase() == 'you' || name.toLowerCase() == 'me') return me;
-      for (final p in s.people) {
-        if (p.name.toLowerCase() == name.toLowerCase()) return p.id;
-      }
-      const colors = [0xFF5AB4FF, 0xFFA594FF, 0xFFFF6FB5, 0xFFFF9F43, 0xFF7BD389, 0xFF4DD4E8];
-      final p = Person(id: newGid(), name: name, color: colors[s.people.length % colors.length], createdAt: s.now());
-      await s.savePerson(p);
-      people++;
-      return p.id;
-    }
-
+    var added = 0, skipped = 0;
     for (final r in plan.rows) {
       final gid = 'csv-${r.fingerprint}';
-      if ((await s.history(gid)).isNotEmpty || (await s.dealHistory(gid)).isNotEmpty) {
+      if ((await s.history(gid)).isNotEmpty) {
         skipped++;
         continue;
       }
       final cat = r.category.isEmpty ? (knownCategory(r.name) ?? 'Other') : r.category;
       final title = r.name.isEmpty ? cat : r.name;
-      final method = r.method.isEmpty ? 'UPI' : r.method;
-      String? groupId;
-      if (r.group.isNotEmpty) {
-        for (final g in s.groups) {
-          if (g.name.toLowerCase() == r.group.toLowerCase()) groupId = g.id;
-        }
-      }
-      if (['spent', 'received', 'moved'].contains(r.type) && r.splitWith.isEmpty) {
-        final e = await s.add(
-          Entry(
-            gid: gid,
-            kind: EntryKind.parse(r.type),
-            paise: r.paise,
-            title: title,
-            category: cat,
-            method: method,
-            at: r.at,
-            note: r.note,
-            important: r.starred,
-            createdAt: s.now(),
-          ),
-        );
-        if (r.voided) await s.setVoid(e, true);
-        added++;
-        continue;
-      }
-      Deal deal;
-      if (r.type == 'spent') {
-        final others = [for (final n in r.splitWith) await personId(n)];
-        final payer = r.paidBy.isEmpty ? me : await personId(r.paidBy);
-        final everyone = {me, ...others, if (payer != me) payer}.toList();
-        Map<String, int> shares;
-        if (r.yourShare > 0 && r.yourShare <= r.paise) {
-          final rest = everyone.where((x) => x != me).toList();
-          shares = {me: r.yourShare};
-          final left = r.paise - r.yourShare;
-          for (var i = 0; i < rest.length; i++) {
-            shares[rest[i]] = left ~/ rest.length + (i < left % rest.length ? 1 : 0);
-          }
-        } else {
-          final base = r.paise ~/ everyone.length;
-          shares = {
-            for (var i = 0; i < everyone.length; i++) everyone[i]: base + (i < r.paise % everyone.length ? 1 : 0),
-          };
-        }
-        deal = Deal(
+      final e = await s.add(
+        Entry(
           gid: gid,
+          kind: EntryKind.parse(r.type),
+          paise: r.paise,
           title: title,
-          total: r.paise,
-          payer: payer,
-          shares: shares,
-          mode: SplitMode.exact,
-          groupId: groupId,
-          at: r.at,
-          note: r.note,
           category: cat,
-          createdAt: s.now(),
-        );
-      } else {
-        final pid = await personId(r.person);
-        final (payer, to, settle) = switch (r.type) {
-          'lent' => (me, pid, false),
-          'borrowed' => (pid, me, false),
-          'got back' => (pid, me, true),
-          _ => (me, pid, true), // paid back
-        };
-        deal = Deal(
-          gid: gid,
-          kind: settle ? DealKind.settle : DealKind.split,
-          title: r.name.isEmpty ? '${r.type[0].toUpperCase()}${r.type.substring(1)}' : r.name,
-          total: r.paise,
-          payer: payer,
-          shares: {to: r.paise},
-          mode: SplitMode.exact,
-          groupId: groupId,
+          method: r.method.isEmpty ? 'UPI' : r.method,
           at: r.at,
           note: r.note,
-          category: r.category.isEmpty ? 'Other' : r.category,
+          important: r.starred,
           createdAt: s.now(),
-        );
-      }
-      final saved = await s.addDeal(deal, method: method);
-      if (r.voided) await s.setDealVoid(saved, true);
+        ),
+      );
+      if (r.voided) await s.setVoid(e, true);
       added++;
     }
     final parts = [
       'Added $added',
       if (skipped > 0) 'skipped $skipped already there',
-      if (people > 0) '$people new people',
+      if (plan.splitSkipped > 0) '${plan.splitSkipped} split / loan rows left out',
     ];
     return parts.join(' · ');
   }
@@ -507,19 +285,13 @@ class CsvRow {
     required this.method,
     required this.note,
     required this.starred,
-    required this.person,
-    required this.splitWith,
-    required this.paidBy,
-    required this.yourShare,
-    required this.group,
     required this.voided,
   });
   final int line;
   final DateTime at;
-  final String type, name, category, method, note, person, paidBy, group;
-  final int paise, yourShare;
+  final String type, name, category, method, note;
+  final int paise;
   final bool starred, voided;
-  final List<String> splitWith;
 
   /// Same row in the same or a re-exported file -> same id -> imported only once.
   String get fingerprint {
@@ -528,8 +300,9 @@ class CsvRow {
       type,
       name.toLowerCase(),
       paise,
-      person.toLowerCase(),
-      splitWith.join(';'),
+      // Person and split columns were part of the key; kept empty so older imports still match.
+      '',
+      '',
     ].join('|');
     var h = 0xcbf29ce484222325;
     for (final b in utf8.encode(key)) {
@@ -543,6 +316,9 @@ class CsvRow {
 class CsvImport {
   final rows = <CsvRow>[];
   final errors = <String>[];
+
+  /// Split / loan rows from files exported before splitting was removed (left out, not errors).
+  int splitSkipped = 0;
   int get spent => rows.where((r) => r.type == 'spent').fold(0, (a, r) => a + r.paise);
   int get received => rows.where((r) => r.type == 'received').fold(0, (a, r) => a + r.paise);
 }

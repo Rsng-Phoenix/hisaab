@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/data/categories.dart';
 import 'package:hisaab/data/models.dart';
-import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/breakdown.dart';
@@ -28,7 +27,6 @@ void main() {
     await s.load();
     await s.saveProfile(s.profile.copyWith(monthlyPaise: 3000000, salaryDay: 1, onboarded: true));
     await s.saveMoneyPlan(s.plan.copyWith(saveTarget: 200000));
-    await s.savePerson(Person(id: 'r', name: 'Ravi', color: 0, createdAt: today));
     await s.add(e(45000, 'Shorts', 'Shopping'));
     await s.add(e(30000, 'Shirt', 'Shopping', day: 6));
     await s.add(e(12050, 'Zepto', 'Quick commerce'));
@@ -36,17 +34,7 @@ void main() {
     await s.add(e(1300000, 'From Papa', 'Family support', kind: EntryKind.received));
     await s.add(e(50000, 'SIP', 'Savings', kind: EntryKind.moved));
     await s.add(e(149900, 'Purifier deposit', depositCategory, kind: EntryKind.moved));
-    await s.addDeal(
-      Deal(
-        gid: newGid(),
-        title: 'Dinner',
-        total: 120000,
-        payer: me,
-        shares: const {me: 60000, 'r': 60000},
-        at: DateTime(2026, 11, 7, 21),
-        createdAt: today,
-      ),
-    );
+    await s.add(e(60000, 'Dinner', 'Other', day: 7));
     await s.savePlanItem(
       PlanItem(
         id: 'wifi',
@@ -81,17 +69,10 @@ void main() {
     expect(b.total(Line.moneyIn), pic.moneyIn);
     expect(b.total(Line.committed), pic.committed);
     expect(b.total(Line.savings), pic.savingsBucket);
-    expect(b.total(Line.people), pic.withPeople);
     expect(b.total(Line.deposits), pic.deposits);
     expect(b.total(Line.spent), pic.spent);
     // ...and so the whole sum gives the same "left".
-    final out = [
-      Line.committed,
-      Line.savings,
-      Line.people,
-      Line.deposits,
-      Line.spent,
-    ].fold(0, (a, l) => a + b.total(l));
+    final out = [Line.committed, Line.savings, Line.deposits, Line.spent].fold(0, (a, l) => a + b.total(l));
     expect(b.total(Line.moneyIn) - out, pic.left);
   });
 
@@ -99,7 +80,7 @@ void main() {
     final b = s.breakdown(s.currentPeriod);
     // Spending by category, biggest first; voided "Oops" is not there.
     final spent = b.groups(Line.spent);
-    expect(spent.map((g) => g.label), ['Shopping', 'Other', 'Quick commerce']); // my half of dinner is Other
+    expect(spent.map((g) => g.label), ['Shopping', 'Other', 'Quick commerce']);
     expect(spent[1].total, 60000);
     expect(spent.first.total, 75000);
     expect(spent.first.parts.map((x) => x.title), ['Shirt', 'Shorts']); // newest first
@@ -107,8 +88,7 @@ void main() {
     expect(b.of(Line.moneyIn).map((x) => x.title), [AppState.monthlyIncomeLabel, 'From Papa']);
     // Savings: moved ₹500 of a ₹2,000 target, so ₹1,500 is planned but not moved yet.
     expect({for (final x in b.of(Line.savings)) x.title: x.paise}, {'SIP': 50000, AppState.plannedSavingLabel: 150000});
-    // Ravi's half of dinner is "for people"; the deposit is its own line.
-    expect(b.of(Line.people).single.paise, 60000);
+    // The deposit is its own line.
     expect(b.of(Line.deposits).single.title, 'Purifier deposit');
     // Bills: one line per plan item, with what it means this month.
     expect({for (final x in b.of(Line.committed)) x.title: x.paise}, {'WiFi': 59000, 'Rent': 900000});

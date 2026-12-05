@@ -21,7 +21,6 @@ import '../widgets/fields.dart';
     Line.moneyIn => ('Money in', Icons.south_west_rounded, p.mint),
     Line.committed => ('Bills & set-asides', Icons.event_repeat_rounded, p.amber),
     Line.savings => ('Savings', Icons.savings_rounded, p.sky),
-    Line.people => (total >= 0 ? 'For people' : 'Others paid', Icons.people_alt_rounded, p.violet),
     Line.deposits => ('Deposit', Icons.key_rounded, p.violet),
     Line.spent => ('Spent', Icons.shopping_bag_rounded, p.coral),
   };
@@ -228,7 +227,7 @@ class _GroupTileState extends State<_GroupTile> {
                     ],
                   ),
                 ),
-                Text(_amount(g.total, widget.line), style: ts(13.5, 700, dim ? p.textFaint : p.text, tabular: true)),
+                Text(rupees(g.total.abs()), style: ts(13.5, 700, dim ? p.textFaint : p.text, tabular: true)),
                 SizedBox(
                   width: 22,
                   child: many
@@ -266,7 +265,7 @@ class _GroupTileState extends State<_GroupTile> {
                                   style: ts(12.5, 600, p.textDim),
                                 ),
                               ),
-                              Text(_amount(x.paise, widget.line), style: ts(12.5, 650, p.textDim, tabular: true)),
+                              Text(rupees(x.paise.abs()), style: ts(12.5, 650, p.textDim, tabular: true)),
                             ],
                           ),
                         ),
@@ -288,12 +287,6 @@ class _GroupTileState extends State<_GroupTile> {
 }
 
 final _day = DateFormat('d MMM');
-
-/// People can go both ways: money you put in for others (+) or others put in for you (−).
-String _amount(int v, Line line) {
-  if (line == Line.people && v < 0) return '− ${rupees(-v)}';
-  return rupees(v.abs());
-}
 
 /// One line under a single item: when it happened, or what a plan item means this month.
 String _note(Part x, DateTime now) {

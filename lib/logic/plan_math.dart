@@ -78,8 +78,8 @@ extension PlanItemMath on PlanItem {
 
   /// Monthly set-aside towards the next payment.
   int monthlyShare(int salaryDay) {
-    if (!usesSpread) return myPaise;
-    return ceilRupee(myPaise ~/ periodsToSave(salaryDay));
+    if (!usesSpread) return paise;
+    return ceilRupee(paise ~/ periodsToSave(salaryDay));
   }
 
   /// How much is set aside towards the next payment by [now] (spread items; current period counted).
@@ -88,7 +88,7 @@ extension PlanItemMath on PlanItem {
     final cur = Period.containing(now, salaryDay).start;
     final n = periodsToSave(salaryDay);
     final elapsed = (monthIndex(cur) - monthIndex(_firstSavingPeriod(salaryDay)) + 1).clamp(0, n);
-    return (monthlyShare(salaryDay) * elapsed).clamp(0, myPaise);
+    return (monthlyShare(salaryDay) * elapsed).clamp(0, paise);
   }
 
   /// The same item as it will look after the payments due before [p] are made (for "coming months").
@@ -132,8 +132,8 @@ extension PlanItemMath on PlanItem {
     }
 
     // Pay-when-due items: the whole amount lands in the period it's due (or was paid).
-    if (overdue && current) return PlanSlot(DueState.overdue, myPaise + paid, paidHere: paid);
-    if (p.contains(nextDue)) return PlanSlot(DueState.due, myPaise + paid, paidHere: paid);
+    if (overdue && current) return PlanSlot(DueState.overdue, paise + paid, paidHere: paid);
+    if (p.contains(nextDue)) return PlanSlot(DueState.due, paise + paid, paidHere: paid);
     if (paid > 0) return PlanSlot(DueState.due, paid, paidHere: paid);
     final lp = lastPaid;
     if (lp != null && cycleMonths > 1 && !p.end.isAfter(nextDue) && p.end.isAfter(lp)) {
@@ -176,7 +176,6 @@ class MonthPicture {
     required this.rollover,
   }) : received = _sum(days, (d) => d.received),
        spent = _sum(days, (d) => d.spent),
-       withPeople = _sum(days, (d) => d.people),
        deposits = _sum(days, (d) => d.deposits);
 
   /// First day of the period.
@@ -204,9 +203,6 @@ class MonthPicture {
   /// Day-to-day spending (not plan payments).
   final int spent;
 
-  /// Net money that went to people this period (lent / paid for others minus what came back).
-  final int withPeople;
-
   /// Deposits paid this period (room, purifier): money out now, back when you leave.
   final int deposits;
 
@@ -219,7 +215,7 @@ class MonthPicture {
   int get moneyIn => income + received;
   int get savingsBucket => saved > saveTarget ? saved : saveTarget;
   int get freeToSpend => moneyIn - committed - savingsBucket;
-  int get left => freeToSpend - spent - withPeople - deposits;
+  int get left => freeToSpend - spent - deposits;
 
   /// How far past the plan you are (0 when you're within it).
   int get overBy => left < 0 ? -left : 0;

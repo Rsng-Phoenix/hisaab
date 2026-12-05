@@ -9,13 +9,13 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:hisaab/app.dart';
 import 'package:hisaab/data/models.dart';
 import 'package:hisaab/data/money.dart';
-import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/upi.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/breakdown.dart';
 import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
+import 'package:hisaab/state/owes.dart';
 import 'package:hisaab/state/sms_intake.dart';
 import 'package:hisaab/theme/look.dart';
 import 'package:hisaab/theme/palette.dart';
@@ -167,13 +167,11 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime
       name: 'Home WiFi (200 Mbps)',
       icon: 'wifi',
       color: 0xFFFF6B6B,
-      paise: 318200,
+      paise: 79600,
       cycleMonths: 3,
       nextDue: DateTime(2027, 2, 5),
       category: 'Bills',
       createdAt: now,
-      splitWith: const ['nisha', 'sub', 'tej'],
-      splitGroup: 'h52',
     ),
   );
   await s.savePlanItem(
@@ -198,73 +196,23 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime
       name: 'Room deposit',
       icon: 'home',
       color: 0xFFA594FF,
-      paise: 7000000,
+      paise: 3500000,
       cycleMonths: 0,
       nextDue: DateTime(2026, 11, 3),
       spread: false,
       category: 'Deposit',
       createdAt: now,
-      splitWith: const ['sub'],
-      keep: 1800000,
+      keep: 900000,
       note: 'Give 2 months notice; one month rent is kept.',
     ),
   );
   await s.add(e(EntryKind.spent, 2600, 'Diwali shopping', 'Shopping', 'Card', 35, 17));
-  for (final x in [
-    ('ravi', 'Ravi', 0xFF5AB4FF),
-    ('nisha', 'Nisha', 0xFFFF6FB5),
-    ('sub', 'Vikas', 0xFFFF9F43),
-    ('tej', 'Pooja Shah', 0xFFA594FF),
-  ]) {
-    await s.savePerson(Person(id: x.$1, name: x.$2, color: x.$3, createdAt: DateTime(2026, 10, 1)));
-  }
-  await s.saveGroup(
-    Group(
-      id: 'h52',
-      name: 'Flat 4B',
-      icon: 'home',
-      color: 0xFFA594FF,
-      members: const ['nisha', 'sub', 'tej'],
-      createdAt: DateTime(2026, 10, 1),
-    ),
-  );
-  Future<void> split(
-    String title,
-    int rupees,
-    String payer,
-    List<String> who,
-    int daysAgo, {
-    String? group,
-    String cat = 'Food',
-  }) async {
-    final d = s.buildSplit(
-      title: title,
-      total: rupees * 100,
-      config: SplitConfig(payer: payer, people: who, groupId: group),
-      at: DateTime(now.year, now.month, now.day - daysAgo, 20),
-      category: cat,
-    )!;
-    await s.addDeal(d);
-  }
-
-  final house = ['me', 'nisha', 'sub', 'tej'];
-  await split('November rent', 36000, 'nisha', house, 20, group: 'h52', cat: 'Rent');
-  await split('Groceries (DMart)', 8400, 'me', house, 9, group: 'h52', cat: 'Groceries');
-  await split('Electricity bill', 3200, 'sub', house, 5, group: 'h52', cat: 'Bills');
-  await split('Maid', 4000, 'me', house, 3, group: 'h52', cat: 'Bills');
-  await s.addDeal(
-    Deal(
-      gid: newGid(),
-      title: 'Lent for bike EMI',
-      total: 800000,
-      payer: 'me',
-      shares: const {'ravi': 800000},
-      at: DateTime(2026, 11, 8, 11),
-      createdAt: now,
-    ),
-  );
-  await split('Concert tickets', 4000, 'ravi', ['me', 'ravi'], 6, cat: 'Fun');
-  await split('Dinner at Toit', 2400, 'me', ['me', 'ravi'], 2);
+  await s.add(e(EntryKind.spent, 9000, 'November rent', 'Rent', 'UPI', 20, 10));
+  await s.add(e(EntryKind.spent, 2100, 'Groceries (DMart)', 'Groceries', 'UPI', 9, 19));
+  await s.add(e(EntryKind.spent, 1000, 'Maid', 'Bills', 'UPI', 3, 9));
+  await s.add(e(EntryKind.spent, 1200, 'Dinner at Toit', 'Food', 'Card', 2, 21));
+  await s.saveOwe(name: 'Ravi', paise: 800000);
+  await s.saveOwe(name: 'Nisha', paise: 210000);
   await s.add(e(EntryKind.spent, 2340, 'Big Bazaar', 'Groceries', 'Card', 6, 18));
   await s.add(e(EntryKind.received, 150, 'Amazon cashback', 'Cashback', 'UPI', 4, 12));
   await s.add(e(EntryKind.spent, 649, 'Netflix', 'Subscriptions', 'Card', 3, 21, remind: DateTime(2026, 11, 28, 10)));
@@ -400,13 +348,13 @@ void main() {
     // "More" opens its own window (like the category picker) and closes with Done.
     await t.tap(find.text('More'));
     await _settle(t);
-    expect(find.text('Reimbursable'), findsOneWidget);
+    expect(find.text('Star'), findsOneWidget);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/40_more_window.png'));
     await t.tap(find.text('Star'));
     await _settle(t);
     await t.tap(find.text('Done'));
     await _settle(t);
-    expect(find.text('Reimbursable'), findsNothing);
+    expect(find.text('Done'), findsNothing);
     expect(find.text('More · 1 on'), findsOneWidget);
     // With the text keyboard up the number pad hides; tapping the amount closes the keyboard.
     await t.tap(find.byType(TextField));
@@ -568,68 +516,26 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/17_home_scrolled.png'));
   });
 
-  Future<void> openPeople(WidgetTester t) async {
+  testWidgets('owes me tab', (t) async {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded()));
     await _settle(t);
-    await t.tap(find.text('People').last);
+    await t.tap(find.text('Owes me').last);
     await _settle(t);
-  }
-
-  testWidgets('people list', (t) async {
-    await openPeople(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/20_people.png'));
-  });
-
-  testWidgets('groups list', (t) async {
-    await openPeople(t);
-    await t.tap(find.text('Groups'));
+    final s = AppScope.read(t.element(find.text('Ravi')));
+    expect(s.owedTotal, 1010000);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/20_owes.png'));
+    await t.tap(find.text('Paid back').first); // Ravi, the biggest, is first
     await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/21_groups.png'));
-  });
-
-  testWidgets('group balances', (t) async {
-    await openPeople(t);
-    await t.tap(find.text('Groups'));
+    expect(s.owes.map((o) => o.name), ['Nisha']);
+    await t.tap(find.text('Someone owes me'));
     await _settle(t);
-    await t.tap(find.text('Flat 4B'));
+    await t.tap(find.text('Nisha').last); // recent name fills the field
+    await t.enterText(find.byType(TextField).last, '500');
     await _settle(t);
-    await t.tap(find.text('Vikas').first);
+    await t.tap(find.text('Save'));
     await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/22_group.png'));
-  });
-
-  testWidgets('person page', (t) async {
-    await openPeople(t);
-    await t.tap(find.text('Ravi'));
-    await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/23_person.png'));
-  });
-
-  testWidgets('split from the add sheet', (t) async {
-    phone(t);
-    await t.pumpWidget(HisaabApp(state: await _seeded()));
-    await _settle(t);
-    await t.tap(find.byIcon(Icons.add_rounded));
-    await _settle(t);
-    for (final k in ['1', '2', '0', '0']) {
-      await t.tap(find.text(k).last);
-    }
-    await t.tap(find.text('Just me'));
-    await _settle(t);
-    await t.tap(find.text('Ravi').last);
-    await t.tap(find.text('Nisha').last);
-    await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/24_split.png'));
-  });
-
-  testWidgets('settle up', (t) async {
-    await openPeople(t);
-    await t.tap(find.text('Ravi'));
-    await _settle(t);
-    await t.tap(find.text('Settle'));
-    await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/25_settle.png'));
+    expect(s.owes.single.paise, 260000, reason: 'same name adds to what they owe');
   });
 
   testWidgets('UPI QR screen', (t) async {
@@ -872,7 +778,7 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/34_deposits.png'));
   });
 
-  testWidgets('entry detail with split this', (t) async {
+  testWidgets('entry detail actions', (t) async {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded()));
     await _settle(t);
@@ -880,7 +786,7 @@ void main() {
     await _settle(t);
     await t.tap(find.text('Petrol').first);
     await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/35_split_this.png'));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/35_entry_actions.png'));
   });
 
   testWidgets('overspend card and log show the same numbers', (t) async {

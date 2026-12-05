@@ -10,7 +10,7 @@ import '../../services/native.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
-import '../people/share.dart' show shareCapture;
+import '../widgets/share.dart' show shareCapture;
 import '../settings/upi_page.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
@@ -18,7 +18,7 @@ import '../widgets/effects.dart';
 
 /// "Scan to pay me": your payment apps first; tap one to see its QR codes, one per bank account.
 /// The note starts empty, so nothing is sent that you didn't type.
-Future<void> showUpiQr(BuildContext context, {int? paise, String? forWhom}) => Navigator.of(context).push(
+Future<void> showUpiQr(BuildContext context) => Navigator.of(context).push(
   PageRouteBuilder(
     transitionDuration: context.motion(380),
     reverseTransitionDuration: context.motion(260),
@@ -26,25 +26,21 @@ Future<void> showUpiQr(BuildContext context, {int? paise, String? forWhom}) => N
       opacity: a,
       child: ScaleTransition(
         scale: Tween(begin: .96, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)),
-        child: QrScreen(paise: paise, forWhom: forWhom),
+        child: const QrScreen(),
       ),
     ),
   ),
 );
 
 class QrScreen extends StatefulWidget {
-  const QrScreen({super.key, this.paise, this.forWhom});
-  final int? paise;
-  final String? forWhom;
+  const QrScreen({super.key});
 
   @override
   State<QrScreen> createState() => _QrScreenState();
 }
 
 class _QrScreenState extends State<QrScreen> {
-  late final TextEditingController _amount = TextEditingController(
-    text: widget.paise == null || widget.paise! <= 0 ? '' : paiseToTyped(widget.paise!),
-  );
+  final _amount = TextEditingController();
   final _note = TextEditingController();
   String? _app; // the payment app whose QR codes are showing
 
@@ -131,10 +127,7 @@ class _QrScreenState extends State<QrScreen> {
             onChanged: (_) => setState(() {}),
             maxLength: 50,
             style: ts(15, 600, p.text),
-            decoration: InputDecoration(
-              counterText: '',
-              hintText: widget.forWhom == null ? 'e.g. Dinner split' : 'e.g. From ${widget.forWhom}',
-            ),
+            decoration: InputDecoration(counterText: '', hintText: 'e.g. Dinner'),
           ),
           const SizedBox(height: 16),
           AnimatedSwitcher(

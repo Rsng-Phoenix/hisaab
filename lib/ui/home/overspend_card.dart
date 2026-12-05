@@ -176,7 +176,7 @@ class _OverspendSheet extends StatelessWidget {
         const SizedBox(height: 10),
         Text(
           'A day is over when your own spending passes that day\'s safe amount. '
-          'Money for people and deposits lower the safe amount instead, since they come back.',
+          'Deposits lower the safe amount instead, since they come back.',
           style: ts(12, 500, p.textFaint, height: 1.4),
         ),
         const FieldLabel('This month'),

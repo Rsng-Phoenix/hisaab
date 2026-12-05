@@ -5,14 +5,14 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
 import '../data/models.dart';
-import '../data/people_models.dart';
 import '../data/plan_models.dart';
 import '../data/store.dart';
 import '../state/app_state.dart';
 
-/// Hisaab import files (JSON). Only ever ADDS: people, groups, deals and entries that already exist
-/// (same id) are skipped, nothing is overwritten or deleted. Settings in the file (salary day,
-/// salary breakdown, starting money) replace the current ones.
+/// Hisaab import files (JSON). Only ever ADDS: bills and entries that already exist (same id) are
+/// skipped, nothing is overwritten or deleted. Settings in the file (salary day, salary breakdown,
+/// starting money) replace the current ones. Files made before v1.15.0 may still carry people,
+/// groups and deals; splitting was removed, so those sections are ignored.
 ///
 /// Files are picked up from the app's own folder on the phone:
 ///   /sdcard/Android/data/com.blackwolf.hisaab/files/import/*.json
@@ -24,9 +24,6 @@ class ImportFile {
 
   String get label => (data['label'] as String?) ?? file.uri.pathSegments.last;
   List<Map<String, dynamic>> _list(String k) => ((data[k] as List<dynamic>?) ?? const []).cast<Map<String, dynamic>>();
-  List<Map<String, dynamic>> get people => _list('people');
-  List<Map<String, dynamic>> get groups => _list('groups');
-  List<Map<String, dynamic>> get deals => _list('deals');
   List<Map<String, dynamic>> get entries => _list('entries');
   List<Map<String, dynamic>> get plans => _list('plans');
   Map<String, dynamic>? get profile => data['profile'] as Map<String, dynamic>?;
@@ -65,7 +62,7 @@ class Importer {
   /// Applies the file and returns a short summary. Safe to run twice (duplicates are skipped).
   static Future<String> apply(AppState s, ImportFile f) async {
     final now = s.now();
-    var people = 0, groups = 0, deals = 0, entries = 0;
+    var entries = 0;
 
     final pr = f.profile;
     if (pr != null) {
@@ -89,62 +86,6 @@ class Importer {
         ),
       );
     }
-    for (final x in f.people) {
-      if (s.personById(x['id'] as String) != null) continue;
-      await s.savePerson(
-        Person(
-          id: x['id'] as String,
-          name: x['name'] as String,
-          phone: (x['phone'] as String?) ?? '',
-          upi: (x['upi'] as String?) ?? '',
-          color: (x['color'] as int?) ?? 0xFF5AB4FF,
-          createdAt: now,
-          kind: (x['kind'] as String?) ?? 'person',
-        ),
-      );
-      people++;
-    }
-    for (final g in f.groups) {
-      if (s.groupById(g['id'] as String) != null) continue;
-      await s.saveGroup(
-        Group(
-          id: g['id'] as String,
-          name: g['name'] as String,
-          icon: (g['icon'] as String?) ?? 'home',
-          color: (g['color'] as int?) ?? 0xFFA594FF,
-          members: (g['members'] as List<dynamic>).cast<String>(),
-          createdAt: now,
-        ),
-      );
-      groups++;
-    }
-    // Replace older lines (e.g. opening balances now covered by full history). Voided, never deleted.
-    for (final gid in ((f.data['void_deals'] as List<dynamic>?) ?? const []).cast<String>()) {
-      final d = s.dealByGid(gid);
-      if (d != null && !d.voided) await s.setDealVoid(d, true);
-    }
-    for (final d in f.deals) {
-      final gid = d['gid'] as String;
-      if ((await s.dealHistory(gid)).isNotEmpty) continue;
-      final added = await s.addDeal(
-        Deal(
-          gid: gid,
-          kind: d['kind'] == 'settle' ? DealKind.settle : DealKind.split,
-          title: d['title'] as String,
-          total: d['total'] as int,
-          payer: d['payer'] as String,
-          shares: (d['shares'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v as int)),
-          mode: SplitMode.exact,
-          groupId: d['group'] as String?,
-          at: _at(d['at'], now),
-          note: (d['note'] as String?) ?? '',
-          category: (d['category'] as String?) ?? 'Other',
-          createdAt: now,
-        ),
-      );
-      if (d['voided'] == true) await s.setDealVoid(added, true);
-      deals++;
-    }
     var plans = 0;
     for (final x in f.plans) {
       if (s.planById(x['id'] as String) != null) continue;
@@ -162,8 +103,6 @@ class Importer {
           category: (x['category'] as String?) ?? 'Bills',
           createdAt: _at(x['createdAt'], now),
           note: (x['note'] as String?) ?? '',
-          splitWith: ((x['splitWith'] as List<dynamic>?) ?? const []).cast<String>(),
-          splitGroup: x['splitGroup'] as String?,
           renews: (x['renews'] as bool?) ?? true,
           keep: (x['keep'] as int?) ?? 0,
         ),
@@ -191,13 +130,7 @@ class Importer {
     try {
       await f.file.rename('${f.file.path}.imported');
     } catch (_) {}
-    final parts = [
-      if (people > 0) '$people people',
-      if (groups > 0) '$groups ${groups == 1 ? 'group' : 'groups'}',
-      if (deals > 0) '$deals balances',
-      if (entries > 0) '$entries entries',
-      if (plans > 0) '$plans bills & deposits',
-    ];
+    final parts = [if (entries > 0) '$entries entries', if (plans > 0) '$plans bills & deposits'];
     return parts.isEmpty ? 'Settings updated' : 'Added ${parts.join(', ')}';
   }
 }

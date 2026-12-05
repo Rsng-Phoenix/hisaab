@@ -102,7 +102,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       Text('Hisaab', textAlign: TextAlign.center, style: ts(40, 800, p.text, spacing: -1)),
                       const SizedBox(height: 8),
                       Text(
-                        'Every rupee, settled.\nSpends, savings, who owes whom — one clean ledger.',
+                        'Every rupee, settled.\nSpends, savings, who owes you — one clean ledger.',
                         textAlign: TextAlign.center,
                         style: ts(16, 500, p.textDim, height: 1.5),
                       ),

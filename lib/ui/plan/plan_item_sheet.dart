@@ -74,9 +74,7 @@ class PlanItemSheet extends StatelessWidget {
                 i.isGoal
                     ? 'Goal · by ${DateFormat('d MMM y').format(i.nextDue)}'
                     : i.isDeposit
-                    ? 'Deposit · ${rupees(i.paise)}${i.shared ? ' · split ${i.splitWith.length + 1} ways' : ''}'
-                    : i.shared
-                    ? '${rupees(i.paise)} ${i.cycleLabel} · yours ${rupees(i.myPaise)}'
+                    ? 'Deposit · ${rupees(i.paise)}'
                     : i.renews
                     ? '${rupees(i.paise)} ${i.cycleLabel}'
                     : '${rupees(i.paise)} · prepaid, won\'t renew',
@@ -89,7 +87,7 @@ class PlanItemSheet extends StatelessWidget {
     );
 
     if (i.isDeposit) {
-      final back = i.myRefund;
+      final back = i.refund;
       return SheetScaffold(
         title: '',
         trailing: _Menu(item: i),
@@ -106,7 +104,6 @@ class PlanItemSheet extends StatelessWidget {
               children: [
                 _Line('Deposit paid', rupees(i.paise)),
                 if (i.keep > 0) _Line('Kept when you leave', '− ${rupees(i.keep)}'),
-                if (i.shared) _Line('Split between', '${i.splitWith.length + 1} people'),
                 const Divider(),
                 _Line('Comes back to you', rupees(back), strong: true),
               ],
@@ -122,10 +119,6 @@ class PlanItemSheet extends StatelessWidget {
                 Expanded(child: Text(i.note, style: ts(13, 600, p.textDim, height: 1.4))),
               ],
             ),
-          ],
-          if (i.shared) ...[
-            const SizedBox(height: 12),
-            Text('Shared with ${i.splitWith.map(s.nameOf).join(', ')}', style: ts(12.5, 600, p.textFaint)),
           ],
           const SizedBox(height: 8),
         ],
@@ -438,7 +431,7 @@ class _MarkPaidSheetState extends State<_MarkPaidSheet> {
               },
       ),
       children: [
-        const FieldLabel('Amount paid (whole bill)', top: 4),
+        const FieldLabel('Amount paid', top: 4),
         MoneyField(controller: _amount, onChanged: (_) => setState(() {}), big: true),
         const FieldLabel('Paid via'),
         Wrap(
@@ -477,9 +470,7 @@ class _MarkPaidSheetState extends State<_MarkPaidSheet> {
         ),
         const SizedBox(height: 8),
         Text(
-          i.shared && amount > 0
-              ? 'Split ${i.splitWith.length + 1} ways: your share ${rupees((amount / (i.splitWith.length + 1)).ceil())}, the others owe you the rest. Next due moves on.'
-              : i.repeats
+          i.repeats
               ? 'Logged under ${i.category}. Next due moves to ${DateFormat('d MMM y').format(addMonths(i.nextDue, i.cycleMonths))}.'
               : 'Logged under ${i.category}. This one-time payment will be marked done.',
           style: ts(12.5, 500, context.pal.textDim, height: 1.4),
@@ -520,7 +511,7 @@ class _DepositBackSheet extends StatefulWidget {
 }
 
 class _DepositBackSheetState extends State<_DepositBackSheet> {
-  late final TextEditingController _amount = TextEditingController(text: paiseToTyped(widget.item.myRefund));
+  late final TextEditingController _amount = TextEditingController(text: paiseToTyped(widget.item.refund));
 
   @override
   void dispose() {

@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 
 import '../../data/money.dart';
-import '../../data/people_models.dart';
 import '../../services/importer.dart';
 import '../../state/app_state.dart';
 import '../../theme/palette.dart';
@@ -111,9 +110,7 @@ class _ImportSheetState extends State<_ImportSheet> {
   Widget build(BuildContext context) {
     final p = context.pal;
     final f = widget.file;
-    final names = {for (final x in f.people) x['id'] as String: x['name'] as String, me: 'You'};
     final s = AppScope.read(context);
-    String who(String id) => names[id] ?? s.nameOf(id);
 
     Widget row(String left, String right, {Color? c}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -158,43 +155,9 @@ class _ImportSheetState extends State<_ImportSheet> {
           if (pl?['salary'] != null) row('Salary breakdown', '${(pl!['salary'] as List).length} lines'),
           if (pl?['startBalance'] != null) row('Money you have now', rupees(pl!['startBalance'] as int), c: p.mint),
         ],
-        if (f.people.isNotEmpty) ...[
-          const FieldLabel('People'),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final x in f.people) PillChip(dense: true, label: x['name'] as String)],
-          ),
-        ],
-        if (f.groups.isNotEmpty) ...[
-          const FieldLabel('Groups'),
-          for (final g in f.groups) row(g['name'] as String, '${(g['members'] as List).length + 1} members'),
-        ],
         if (f.plans.isNotEmpty) ...[
           const FieldLabel('Bills, subscriptions & deposits'),
-          for (final x in f.plans)
-            row(
-              x['name'] as String,
-              '${rupees(x['paise'] as int)}${(x['splitWith'] as List?)?.isNotEmpty == true ? ' ÷${(x['splitWith'] as List).length + 1}' : ''}',
-            ),
-        ],
-        if (f.deals.isNotEmpty) ...[
-          const FieldLabel('Balances'),
-          for (final d in f.deals)
-            Builder(
-              builder: (_) {
-                final payer = d['payer'] as String;
-                final shares = (d['shares'] as Map<String, dynamic>).map((k, v) => MapEntry(k, v as int));
-                final other = shares.keys.firstWhere((k) => k != payer, orElse: () => payer);
-                final amt = shares[other] ?? (d['total'] as int);
-                final theyOwe = payer == me;
-                return row(
-                  '${d['title']} · ${theyOwe ? '${who(other)} owes you' : 'you owe ${who(payer)}'}',
-                  rupees(amt),
-                  c: theyOwe ? p.mint : p.coral,
-                );
-              },
-            ),
+          for (final x in f.plans) row(x['name'] as String, rupees(x['paise'] as int)),
         ],
         const SizedBox(height: 8),
       ],

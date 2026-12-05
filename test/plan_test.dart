@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/data/categories.dart';
 import 'package:hisaab/data/models.dart';
-import 'package:hisaab/data/people_models.dart';
 import 'package:hisaab/data/plan_icons.dart';
 import 'package:hisaab/data/plan_models.dart';
 import 'package:hisaab/data/store.dart';
@@ -282,49 +281,12 @@ void main() {
     });
   });
 
-  group('shared bills, prepaid plans, deposits, reimbursements', () {
+  group('prepaid plans and deposits', () {
     late AppState s;
     setUp(() async {
       s = AppState(MemoryLedgerStore(), clock: () => now);
       await s.load();
       await s.saveProfile(s.profile.copyWith(monthlyPaise: 2507200, salaryDay: 1, onboarded: true));
-      for (final id in ['a', 'b', 'c']) {
-        await s.savePerson(Person(id: id, name: id, color: 0, createdAt: now));
-      }
-      await s.saveGroup(
-        Group(id: 'h', name: 'House', icon: 'home', color: 0, members: const ['a', 'b', 'c'], createdAt: now),
-      );
-    });
-
-    test('shared bill: only your share is set aside; paying it makes the others owe', () async {
-      final act = item(
-        'ACT',
-        3182,
-        3,
-        DateTime(2027, 2, 5),
-        spread: false,
-      ).copyWith(splitWith: const ['a', 'b', 'c'], splitGroup: 'h', category: 'Bills');
-      await s.savePlanItem(act);
-      expect(act.myPaise, 79600); // 3182 / 4, rounded up to the rupee
-      final paid = await s.markPaid(s.planById('ACT')!, paise: 318200, method: 'PhonePe', at: DateTime(2027, 2, 5, 9));
-      expect(paid.paise, 79550);
-      expect(paid.link, 'ACT');
-      expect(s.youGet, 318200 - 79550);
-      expect(s.planById('ACT')!.nextDue, DateTime(2027, 5, 5));
-      final feb = Period.containing(DateTime(2027, 2, 10), 1);
-      final pic = s.picture(feb);
-      expect(pic.spent, 0); // your share is counted once, inside bills & set-asides
-      expect(pic.committed, 79550);
-    });
-
-    test('group grows to 5: shared bills re-split', () async {
-      await s.savePlanItem(
-        item('ACT', 3182, 3, DateTime(2027, 2, 5)).copyWith(splitWith: const ['a', 'b', 'c'], splitGroup: 'h'),
-      );
-      await s.savePerson(Person(id: 'd', name: 'd', color: 0, createdAt: now));
-      await s.saveGroup(s.groupById('h')!.copyWith(members: const ['a', 'b', 'c', 'd']));
-      expect(s.planById('ACT')!.splitWith, hasLength(4));
-      expect(s.planById('ACT')!.myPaise, 63700);
     });
 
     test('prepaid plan that ends: covered, nothing to save, reminder 7 days before', () async {
@@ -337,29 +299,15 @@ void main() {
       expect(s.reminderSpecs().single.at, DateTime(2027, 8, 9, 10));
     });
 
-    test('deposit: what comes back after one month rent is kept, split two ways', () async {
-      final dep = item(
-        'Room deposit',
-        70000,
-        0,
-        DateTime(2026, 11, 3),
-        type: PlanType.deposit,
-      ).copyWith(splitWith: const ['a'], keep: 1800000);
+    test('deposit: what comes back after one month rent is kept', () async {
+      final dep = item('Room deposit', 70000, 0, DateTime(2026, 11, 3), type: PlanType.deposit).copyWith(keep: 1800000);
       await s.savePlanItem(dep);
-      expect(dep.myRefund, 2600000);
+      expect(dep.refund, 5200000);
       expect(s.activeDeposits, hasLength(1));
       expect(s.picture(s.currentPeriod).committed, 0);
-      await s.depositBack(dep, paise: 2600000);
+      await s.depositBack(dep, paise: 5200000);
       expect(s.activeDeposits, isEmpty);
       expect(s.entries.single.kind, EntryKind.received);
-    });
-
-    test('reimbursable: not your spending, the office owes you', () async {
-      await s.addReimbursable(title: 'Porter', paise: 45000, category: 'Travel', at: now);
-      expect(s.entries, isEmpty);
-      expect(s.youGet, 45000);
-      expect(s.people.where((p) => p.isCompany), hasLength(1));
-      expect(s.picture(s.currentPeriod).spent, 0);
     });
   });
 

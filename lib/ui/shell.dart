@@ -13,11 +13,10 @@ import 'package:quick_actions/quick_actions.dart';
 
 import '../services/native.dart';
 import 'activity/activity_screen.dart';
-import 'people/deal_sheet.dart';
 import 'qr/qr_screen.dart';
 import 'entry/entry_sheet.dart';
 import 'home/home_screen.dart';
-import 'people/people_screen.dart';
+import 'owes/owes_screen.dart';
 import 'plan/plan_screen.dart';
 import 'settings/sms_page.dart';
 import 'widgets/common.dart';
@@ -49,7 +48,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     _quick
         .setShortcutItems(const [
           ShortcutItem(type: 'add', localizedTitle: 'Add spend', icon: 'ic_launcher_monochrome'),
-          ShortcutItem(type: 'split', localizedTitle: 'Split a bill', icon: 'ic_launcher_monochrome'),
           ShortcutItem(type: 'qr', localizedTitle: 'My UPI QR', icon: 'ic_launcher_monochrome'),
         ])
         .catchError((_) {}); // not every launcher supports shortcuts
@@ -77,8 +75,6 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     switch (action) {
       case 'add':
         _add();
-      case 'split':
-        showDealSheet(context, mode: DealMode.expense);
       case 'qr':
         showUpiQr(context);
       case 'sms':
@@ -135,9 +131,9 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(onSeeAll: () => _go(1), onPeople: () => _go(2)),
+      HomeScreen(onSeeAll: () => _go(1), onOwes: () => _go(2)),
       const ActivityScreen(),
-      const PeopleScreen(),
+      const OwesScreen(),
       const PlanScreen(),
     ];
     final a = CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic);
@@ -173,7 +169,7 @@ class _GlassNav extends StatefulWidget {
 }
 
 class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixin {
-  // Five equal slots: Home, Activity, [+], People, Plan.
+  // Five equal slots: Home, Activity, [+], Owes me, Plan.
   static const _slotOf = [0, 1, 3, 4];
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))
     ..value = 1;
@@ -289,8 +285,8 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
                               ),
                             ),
                             _NavItem(
-                              icon: Icons.people_alt_rounded,
-                              label: 'People',
+                              icon: Icons.handshake_rounded,
+                              label: 'Owes me',
                               on: widget.tab == 2,
                               onTap: () => widget.onTab(2),
                             ),

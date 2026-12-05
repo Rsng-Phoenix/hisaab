@@ -15,7 +15,7 @@ import '../state/app_state.dart';
 
 /// PDF statement for one period, shared via the share menu. (CSV lives in csv_io.dart.)
 class Exporter {
-  /// PDF statement for [p]: summary, where it went, every entry, people balances.
+  /// PDF statement for [p]: summary, where it went, every entry.
   static Future<void> pdf(AppState s, Period p) async {
     final font = pw.Font.ttf(await rootBundle.load('assets/fonts/Manrope-Variable.ttf'));
     final theme = pw.ThemeData.withFont(base: font, bold: font);
@@ -72,7 +72,6 @@ class Exporter {
           kv('Bills & set-asides', rupees(pic.committed)),
           kv('Spent', rupees(pic.spent)),
           kv('Saved', rupees(pic.savingsBucket)),
-          if (pic.withPeople != 0) kv('With people (lent − returned)', rupees(pic.withPeople)),
           pw.Divider(color: dim),
           kv(
             pic.left >= 0 ? 'Left' : 'Over by',
@@ -112,17 +111,6 @@ class Exporter {
             border: null,
             oddRowDecoration: const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF1F3F6)),
           ),
-          if (s.balances.isNotEmpty) ...[
-            pw.SizedBox(height: 16),
-            pw.Text('People', style: pw.TextStyle(fontSize: 13, color: ink)),
-            pw.SizedBox(height: 6),
-            for (final b in s.balances)
-              kv(
-                s.nameOf(b.key),
-                '${b.value > 0 ? 'owes you' : 'you owe'} ${rupees(b.value.abs())}',
-                c: b.value > 0 ? mint : PdfColors.red,
-              ),
-          ],
         ],
       ),
     );
