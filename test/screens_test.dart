@@ -15,6 +15,7 @@ import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/breakdown.dart';
 import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
+import 'package:hisaab/state/banks.dart';
 import 'package:hisaab/state/owes.dart';
 import 'package:hisaab/state/sms_intake.dart';
 import 'package:hisaab/theme/look.dart';
@@ -572,12 +573,13 @@ void main() {
     await _settle(t);
   }
 
-  // Palettes: a few looks on Home, plus the Appearance page. Money stays green / red in all of them.
+  // Themes: a few on Home, plus the Appearance page. Money colours stay the same in all of them.
   for (final l in const [
-    ('ocean_midnight', Look(accent: Accent.ocean, backdrop: Backdrop.midnight), 'dark'),
-    ('violet_amoled', Look(accent: Accent.violet, backdrop: Backdrop.amoled), 'dark'),
-    ('sunset_warm', Look(accent: Accent.sunset, backdrop: Backdrop.warm), 'dark'),
-    ('rose_light', Look(accent: Accent.rose), 'light'),
+    ('ocean_dark', Look(theme: ColorTheme.ocean), 'dark'),
+    ('lavender_black', Look(theme: ColorTheme.violet, pureBlack: true), 'dark'),
+    ('ember_dark', Look(theme: ColorTheme.sunset), 'dark'),
+    ('rose_light', Look(theme: ColorTheme.rose), 'light'),
+    ('graphite_light', Look(), 'light'),
   ]) {
     testWidgets('look ${l.$1}', (t) async {
       phone(t);
@@ -586,19 +588,19 @@ void main() {
       await s.saveProfile(s.profile.copyWith(themeMode: l.$3));
       await t.pumpWidget(HisaabApp(state: s));
       await _settle(t);
-      expect(t.element(find.byType(Scaffold).first).pal.accent, l.$3 == 'dark' ? l.$2.accent.dark : l.$2.accent.light);
+      expect(t.element(find.byType(Scaffold).first).pal.accent, l.$3 == 'dark' ? l.$2.theme.dark.accent : l.$2.theme.light.accent);
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/50_look_${l.$1}.png'));
     });
   }
 
-  testWidgets('appearance page: picking a colour changes the accent, not money colours', (t) async {
+  testWidgets('appearance page: picking a theme changes the accent, not money colours', (t) async {
     await openSettings(t, 'Appearance');
-    final s = AppScope.read(t.element(find.text('Colour')));
-    await t.tap(find.text('Violet'));
+    final s = AppScope.read(t.element(find.text('Theme')));
+    await t.tap(find.text('Lavender'));
     await _settle(t);
-    expect(s.look.accent, Accent.violet);
-    final p = t.element(find.text('Colour')).pal;
-    expect(p.accent, Accent.violet.dark);
+    expect(s.look.theme, ColorTheme.violet);
+    final p = t.element(find.text('Theme')).pal;
+    expect(p.accent, ColorTheme.violet.dark.accent);
     expect(p.mint, Palette.dark.mint);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/51_appearance.png'));
   });
@@ -789,6 +791,65 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/35_entry_actions.png'));
   });
 
+  testWidgets('for someone: their part leaves your spending and goes on Owes me', (t) async {
+    phone(t);
+    final s = await _seeded();
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    await _scrollHomeTo(t, 'Petrol');
+    await _settle(t);
+    await t.tap(find.text('Petrol').first);
+    await _settle(t);
+    await t.tap(find.text('For someone'));
+    await _settle(t);
+    await t.tap(find.text('Nisha').last);
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/36_for_someone.png'));
+    final petrol = s.entries.firstWhere((e) => e.title == 'Petrol');
+    final spentBefore = s.picture(s.currentPeriod).spent;
+    await t.tap(find.textContaining('Save · theirs'));
+    await _settle(t);
+    final after = s.byGid(petrol.gid)!;
+    expect(after.others, (petrol.paise / 200).round() * 100, reason: 'you + Nisha: half each, to the rupee');
+    expect(s.picture(s.currentPeriod).spent, spentBefore - after.others);
+    expect(s.oweNamed('Nisha')!.paise, 210000 + after.others);
+  });
+
+  testWidgets('set aside sheet lists where the money went', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await _scrollHomeTo(t, 'Petrol');
+    await _settle(t);
+    await t.tap(find.text('Petrol').first);
+    await _settle(t);
+    await t.tap(find.text('Set aside'));
+    await _settle(t);
+    expect(find.text('My other account'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/37_set_aside.png'));
+  });
+
+  testWidgets('bank balance on Home, its page, and kept money on Owes me', (t) async {
+    phone(t);
+    final s = await _seeded();
+    await s.setBank('Bank of Baroda', 70994);
+    await s.setBank('Bank of India', 763700);
+    await s.setOwe(name: 'Asha', paise: 0, held: 3200000, back: 871200);
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    expect(find.text('In bank'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/38_home_bank.png'));
+    await t.tap(find.text('In bank'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/39_bank_page.png'));
+    await t.pageBack();
+    await _settle(t);
+    await t.tap(find.text('Owes me').last);
+    await _settle(t);
+    expect(find.text('You borrowed · to return'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/40_owes_kept.png'));
+  });
+
   testWidgets('overspend card and log show the same numbers', (t) async {
     phone(t);
     final s = await _seeded();
@@ -798,7 +859,10 @@ void main() {
     await _settle(t);
     final card = 'Over on ${log.count} of ${log.measured} days · ${rupees(log.totalOver)} extra';
     expect(find.text(card), findsOneWidget);
+    // The card now sits below Recent: scroll it clear of the floating bottom bar before tapping.
     await t.ensureVisible(find.text('Daily budget'));
+    await t.drag(find.byType(CustomScrollView).first, const Offset(0, -300));
+    await _settle(t);
     await t.tap(find.text('Daily budget'));
     await _settle(t);
     expect(find.text('${log.count} of ${log.measured}'), findsOneWidget);

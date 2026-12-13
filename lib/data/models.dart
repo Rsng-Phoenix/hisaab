@@ -31,6 +31,7 @@ class Entry {
     this.voided = false,
     required this.createdAt,
     this.link,
+    this.others = 0,
   });
 
   final int? rowId;
@@ -51,10 +52,18 @@ class Entry {
   /// Id of the plan item (upcoming payment / goal) this entry pays or saves towards.
   final String? link;
 
+  /// Part of [paise] that was not yours: paid for someone else (spent), or someone paying you back /
+  /// giving you their money to keep (received). The Owes me tab keeps who it was. It never counts
+  /// as your spending or income; the bank amount itself stays whole.
+  final int others;
+
+  /// Your own part: what counts in the month.
+  int get mine => others >= paise ? 0 : paise - (others < 0 ? 0 : others);
+
   bool get edited => rev > 1;
 
   /// Signed effect on "money left": spent and moved-to-savings reduce it, received adds.
-  int get signed => voided ? 0 : (kind == EntryKind.received ? paise : -paise);
+  int get signed => voided ? 0 : (kind == EntryKind.received ? mine : -mine);
 
   Entry copyWith({
     EntryKind? kind,
@@ -70,6 +79,7 @@ class Entry {
     bool? voided,
     String? link,
     bool clearLink = false,
+    int? others,
   }) {
     return Entry(
       rowId: rowId,
@@ -87,6 +97,7 @@ class Entry {
       voided: voided ?? this.voided,
       createdAt: createdAt,
       link: clearLink ? null : (link ?? this.link),
+      others: others ?? this.others,
     );
   }
 
@@ -106,6 +117,7 @@ class Entry {
     'created_at': createdAt.millisecondsSinceEpoch,
     'current': 1,
     'link_id': link,
+    'others_paise': others,
   };
 
   static Entry fromRow(Map<String, Object?> r) => Entry(
@@ -124,6 +136,7 @@ class Entry {
     voided: (r['voided'] as int) == 1,
     createdAt: DateTime.fromMillisecondsSinceEpoch(r['created_at'] as int),
     link: r['link_id'] as String?,
+    others: (r['others_paise'] as int?) ?? 0,
   );
 
   /// Human list of what changed between two revisions (for the history view).
@@ -138,6 +151,9 @@ class Entry {
     if (a.at != b.at) out.add('Date/time changed');
     if (a.note != b.note) out.add('Note changed');
     if (a.important != b.important) out.add(b.important ? 'Starred' : 'Unstarred');
+    if (a.others != b.others) {
+      out.add(b.others == 0 ? 'All yours again' : 'Not yours: ${money(b.others)}');
+    }
     if (a.link != b.link) out.add(b.link == null ? 'Unlinked from plan' : 'Linked to a plan item');
     if (a.remindAt != b.remindAt) out.add(b.remindAt == null ? 'Reminder removed' : 'Reminder set');
     return out;

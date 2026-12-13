@@ -15,6 +15,7 @@ import '../services/native.dart';
 import 'activity/activity_screen.dart';
 import 'qr/qr_screen.dart';
 import 'entry/entry_sheet.dart';
+import 'entry/not_mine_sheets.dart';
 import 'home/home_screen.dart';
 import 'owes/owes_screen.dart';
 import 'plan/plan_screen.dart';
@@ -32,7 +33,7 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
   int _tab = 0;
-  late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 280))
+  late final AnimationController _fade = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))
     ..value = 1;
 
   final _quick = const QuickActions();
@@ -80,8 +81,25 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       case 'sms':
         Navigator.push(context, MaterialPageRoute(builder: (_) => const SmsPage()));
       default:
-        if (action.startsWith('entry:')) _whatFor(action.substring(6));
+        final colon = action.indexOf(':');
+        if (colon < 0) return;
+        final what = action.substring(0, colon), gid = action.substring(colon + 1);
+        if (what == 'entry') {
+          _whatFor(gid);
+        } else if (const {'others', 'aside', 'from'}.contains(what)) {
+          _notMine(what, gid);
+        }
     }
+  }
+
+  /// "For someone" / "Set aside" / "From someone" on a bank SMS popup.
+  Future<void> _notMine(String what, String gid) async {
+    final e = AppScope.read(context).entries.where((x) => x.gid == gid && !x.voided).firstOrNull;
+    if (e == null) {
+      toast(context, 'That payment was removed');
+      return;
+    }
+    await showNotMineSheet(context, what, e);
   }
 
   /// "What for?" on a bank SMS popup: the entry opens for a category / name / note.
@@ -136,14 +154,16 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
       const OwesScreen(),
       const PlanScreen(),
     ];
-    final a = CurvedAnimation(parent: _fade, curve: Curves.easeOutCubic);
+    // Tab change: the new page fades up into place and settles on a spring.
+    final fade = CurvedAnimation(parent: _fade, curve: const Interval(0, .45, curve: Curves.easeOut));
+    final move = CurvedAnimation(parent: _fade, curve: kSpring);
     return Scaffold(
       extendBody: true,
       body: AnimatedBuilder(
-        animation: a,
+        animation: _fade,
         builder: (_, child) => Opacity(
-          opacity: .2 + .8 * a.value,
-          child: Transform.scale(scale: .985 + .015 * a.value, child: child),
+          opacity: fade.value,
+          child: Transform.translate(offset: Offset(0, 14 * (1 - move.value)), child: child),
         ),
         // Glow (and aurora) behind every main tab.
         child: AmbientBackground(
@@ -216,9 +236,9 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
         child: Container(
-          height: 72,
+          height: 70,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(35),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: dark ? .35 : .08),
@@ -228,23 +248,22 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
             ],
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(28),
+            borderRadius: BorderRadius.circular(35),
             child: BackdropFilter(
               // Glass off: no blur, and the bar below is drawn solid.
               enabled: p.look.glass,
               filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(35),
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      p.surface2.withValues(alpha: p.look.glass ? (dark ? .72 : .80) : 1),
-                      p.surface.withValues(alpha: p.look.glass ? (dark ? .62 : .72) : 1),
+                      p.surface2.withValues(alpha: p.look.glass ? (dark ? .86 : .88) : 1),
+                      p.surface2.withValues(alpha: p.look.glass ? (dark ? .80 : .84) : 1),
                     ],
                   ),
-                  border: Border.all(color: Colors.white.withValues(alpha: dark ? .08 : .55)),
                 ),
                 child: LayoutBuilder(
                   builder: (context, box) {
@@ -318,56 +337,46 @@ class _GlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [p.accent.withValues(alpha: .26), p.accent.withValues(alpha: .08)],
-        ),
-        border: Border.all(color: p.accent.withValues(alpha: .35)),
-        boxShadow: [BoxShadow(color: p.accent.withValues(alpha: .18), blurRadius: 18)],
-      ),
-      child: Align(
-        alignment: Alignment.topCenter,
-        // Thin highlight along the top edge sells the glass.
-        child: Container(
-          height: 1.2,
-          margin: const EdgeInsets.symmetric(horizontal: 14),
-          color: Colors.white.withValues(alpha: dark ? .25 : .7),
-        ),
-      ),
+    return DecoratedBox(
+      decoration: BoxDecoration(color: p.accentSoft, borderRadius: BorderRadius.circular(26)),
     );
   }
 }
 
-class _AddButton extends StatelessWidget {
+class _AddButton extends StatefulWidget {
   const _AddButton({required this.onTap, required this.onLongPress});
   final VoidCallback onTap;
   final VoidCallback onLongPress; // hold + for your UPI QR
+
+  @override
+  State<_AddButton> createState() => _AddButtonState();
+}
+
+class _AddButtonState extends State<_AddButton> {
+  /// Quarter turns so far: the + spins a little each time it opens the sheet.
+  int _turns = 0;
 
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
     return Pressable(
       haptic: false,
-      scale: .9,
-      onTap: onTap,
-      onLongPress: onLongPress,
+      scale: .86,
+      onTap: () {
+        setState(() => _turns++);
+        widget.onTap();
+      },
+      onLongPress: widget.onLongPress,
       child: Container(
-        width: 56,
-        height: 50,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [p.accent, Color.lerp(p.accent, p.sky, .45)!],
-          ),
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [BoxShadow(color: p.accent.withValues(alpha: .4), blurRadius: 16, offset: const Offset(0, 4))],
+        width: 52,
+        height: 52,
+        decoration: BoxDecoration(color: p.accent, shape: BoxShape.circle),
+        child: AnimatedRotation(
+          turns: _turns / 4,
+          duration: context.motion(520),
+          curve: kSpringPop,
+          child: Icon(Icons.add_rounded, color: p.onAccent, size: 28, semanticLabel: 'Add entry'),
         ),
-        child: Icon(Icons.add_rounded, color: p.onAccent, size: 30, semanticLabel: 'Add entry'),
       ),
     );
   }
@@ -411,7 +420,7 @@ class _NavItem extends StatelessWidget {
             FittedBox(
               child: AnimatedDefaultTextStyle(
                 duration: context.motion(200),
-                style: ts(11, on ? 750 : 600, on ? p.text : p.textDim),
+                style: ts(10.5, on ? 750 : 600, on ? p.accent : p.textDim),
                 child: Text(label, maxLines: 1),
               ),
             ),

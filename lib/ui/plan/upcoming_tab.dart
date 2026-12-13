@@ -37,11 +37,6 @@ class UpcomingTab extends StatelessWidget {
             scale: .98,
             onTap: () => showMonthBreakdown(context, period, open: Line.committed),
             child: Panel(
-              gradient: LinearGradient(
-                colors: [p.surface2, p.surface],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
               child: Row(
                 children: [
                   IconBubble(icon: Icons.event_repeat_rounded, color: p.amber, size: 48),
@@ -125,7 +120,7 @@ class PlanCard extends StatelessWidget {
     final s = AppScope.of(context);
     final p = context.pal;
     final i = item;
-    final color = Color(i.color);
+    final color = context.pal.soft(Color(i.color));
     final (status, statusColor) = planStatus(context, s, i);
     final ready = i.readyBy(s.now(), s.profile.salaryDay);
     final icon = Icon(planIcon(i.icon), color: color, size: 22);

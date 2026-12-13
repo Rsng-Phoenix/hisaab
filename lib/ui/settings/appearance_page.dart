@@ -8,7 +8,7 @@ import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 
-/// Settings > Appearance: light/dark, colour palette, background and effects.
+/// Settings > Appearance: light/dark, colour theme, Pure black and effects.
 class AppearancePage extends StatelessWidget {
   const AppearancePage({super.key});
 
@@ -46,56 +46,40 @@ class AppearancePage extends StatelessWidget {
               ],
             ],
           ),
-          const FieldLabel('Colour'),
-          GridView.count(
-            crossAxisCount: 3,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 1.25,
-            children: [
-              for (final a in Accent.values)
-                _Swatch(
-                  label: a.label,
-                  color: dark ? a.dark : a.light,
-                  selected: look.accent == a,
-                  onTap: () => save(look.copyWith(accent: a)),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            'Money colours stay the same in every palette: green is money in, red is money out.',
-            style: ts(12, 600, p.textFaint, height: 1.4),
-          ),
-          const FieldLabel('Background'),
+          const FieldLabel('Theme'),
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: 1.9,
+            childAspectRatio: 1.55,
             children: [
-              for (final b in Backdrop.values)
-                _BackdropTile(
-                  backdrop: b,
-                  palette: Palette.build(Theme.of(context).brightness, look.copyWith(backdrop: b)),
-                  selected: look.backdrop == b,
-                  onTap: () => save(look.copyWith(backdrop: b)),
+              for (final t in ColorTheme.values)
+                _ThemeTile(
+                  theme: t,
+                  palette: Palette.build(Theme.of(context).brightness, look.copyWith(theme: t)),
+                  selected: look.theme == t,
+                  onTap: () => save(look.copyWith(theme: t)),
                 ),
             ],
           ),
-          if (!dark && look.backdrop == Backdrop.amoled)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text('AMOLED black shows in dark mode.', style: ts(12, 600, p.textFaint)),
-            ),
+          const SizedBox(height: 6),
+          Text(
+            'Money colours are the same in every theme: green is money in, red only when you go over.',
+            style: ts(12, 600, p.textFaint, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          SwitchRow(
+            title: 'Pure black',
+            sub: dark ? 'True black backgrounds. Saves battery on AMOLED screens' : 'Shows in dark mode',
+            value: look.pureBlack,
+            onChanged: (v) => save(look.copyWith(pureBlack: v)),
+          ),
           const FieldLabel('Effects'),
           SwitchRow(
             title: 'Background glow',
-            sub: 'A soft wash of your colour behind the main screens',
+            sub: 'A soft wash of the theme colour behind the main screens',
             value: look.glow,
             onChanged: (v) => save(look.copyWith(glow: v)),
           ),
@@ -164,15 +148,7 @@ class _Preview extends StatelessWidget {
     return AnimatedContainer(
       duration: context.motion(320),
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color.alphaBlend(p.accent.withValues(alpha: .10), p.surface2), p.surface],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: p.accent.withValues(alpha: .25)),
-      ),
+      decoration: BoxDecoration(color: p.surface, borderRadius: BorderRadius.circular(24)),
       child: Row(
         children: [
           SizedBox(
@@ -202,7 +178,7 @@ class _Preview extends StatelessWidget {
                   children: [
                     Text('+₹25,072', style: ts(12.5, 750, p.mint, tabular: true)),
                     const SizedBox(width: 10),
-                    Text('−₹8,350', style: ts(12.5, 750, p.coral, tabular: true)),
+                    Text('−₹8,350', style: ts(12.5, 750, p.text, tabular: true)),
                   ],
                 ),
               ],
@@ -219,52 +195,10 @@ class _Preview extends StatelessWidget {
   }
 }
 
-class _Swatch extends StatelessWidget {
-  const _Swatch({required this.label, required this.color, required this.selected, required this.onTap});
-  final String label;
-  final Color color;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.pal;
-    return Pressable(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: context.motion(220),
-        decoration: BoxDecoration(
-          color: selected ? color.withValues(alpha: .12) : p.surface2,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? color : Colors.transparent, width: 1.4),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            AnimatedContainer(
-              duration: context.motion(220),
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.white, .35)!]),
-                boxShadow: selected ? [BoxShadow(color: color.withValues(alpha: .45), blurRadius: 14)] : null,
-              ),
-              child: selected ? const Icon(Icons.check_rounded, size: 18, color: Color(0xFF0B0D11)) : null,
-            ),
-            const SizedBox(height: 6),
-            Text(label, style: ts(12.5, 700, selected ? p.text : p.textDim)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A tiny drawing of the screen in that background: page, a card and an accent dot.
-class _BackdropTile extends StatelessWidget {
-  const _BackdropTile({required this.backdrop, required this.palette, required this.selected, required this.onTap});
-  final Backdrop backdrop;
+/// One theme as a tiny screen in the current mode: page, a card with a number, the accent.
+class _ThemeTile extends StatelessWidget {
+  const _ThemeTile({required this.theme, required this.palette, required this.selected, required this.onTap});
+  final ColorTheme theme;
   final Palette palette;
   final bool selected;
   final VoidCallback onTap;
@@ -276,43 +210,58 @@ class _BackdropTile extends StatelessWidget {
     return Pressable(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: context.motion(220),
+        duration: context.motion(260),
+        curve: Curves.easeOutCubic,
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: q.bg,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: selected ? p.accent : p.line, width: selected ? 1.6 : 1),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: selected ? p.accent : p.line, width: selected ? 2 : 1),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: Container(
-                decoration: BoxDecoration(color: q.surface, borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(color: q.surface, borderRadius: BorderRadius.circular(12)),
                 child: Row(
                   children: [
-                    Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(color: q.accent, shape: BoxShape.circle),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text('₹31,047', style: ts(15, 800, q.text, tabular: true)),
+                      ),
                     ),
                     const SizedBox(width: 6),
-                    Expanded(
-                      child: Container(
-                        height: 6,
-                        decoration: BoxDecoration(color: q.surface2, borderRadius: BorderRadius.circular(3)),
-                      ),
+                    Container(
+                      width: 18,
+                      height: 18,
+                      decoration: BoxDecoration(color: q.accent, shape: BoxShape.circle),
                     ),
                   ],
                 ),
               ),
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: 8),
             Row(
               children: [
-                Expanded(child: Text(backdrop.label, style: ts(12.5, 700, q.text))),
-                if (selected) Icon(Icons.check_circle_rounded, size: 16, color: p.accent),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(theme.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(13, 750, q.text)),
+                      Text(theme.note, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(11, 600, q.textDim)),
+                    ],
+                  ),
+                ),
+                AnimatedScale(
+                  scale: selected ? 1 : 0,
+                  duration: context.motion(420),
+                  curve: kSpringPop,
+                  child: Icon(Icons.check_circle_rounded, size: 18, color: q.accent),
+                ),
               ],
             ),
           ],

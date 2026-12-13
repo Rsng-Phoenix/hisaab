@@ -11,7 +11,9 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
+import '../../state/owes.dart';
 import 'entry_sheet.dart';
+import 'not_mine_sheets.dart';
 
 Future<void> showEntryDetail(BuildContext context, Entry entry) {
   return showModalBottomSheet(
@@ -179,11 +181,49 @@ class EntryDetail extends StatelessWidget {
                 ),
               ),
             ),
+          if (!e.voided && e.kind != EntryKind.moved)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _Action(
+                      icon: Icons.group_rounded,
+                      label: e.kind == EntryKind.spent ? 'For someone' : 'From someone',
+                      color: p.sky,
+                      active: e.others > 0,
+                      onTap: () => showNotMineSheet(context, e.kind == EntryKind.spent ? 'others' : 'from', e),
+                    ),
+                  ),
+                  if (e.kind == EntryKind.spent) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _Action(
+                        icon: Icons.savings_outlined,
+                        label: 'Set aside',
+                        color: p.mint,
+                        onTap: () => showNotMineSheet(context, 'aside', e),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           const SizedBox(height: 18),
           Panel(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Column(
               children: [
+                if (e.others > 0)
+                  _Fact(
+                    Icons.group_rounded,
+                    e.kind == EntryKind.received ? 'Not income' : 'Not yours',
+                    [
+                      for (final o in state.othersOf(e.gid))
+                        '${o.name} ${rupees(o.move.size)}',
+                      if (e.mine > 0) 'yours ${rupees(e.mine)}',
+                    ].join(' · '),
+                  ),
                 _Fact(Icons.event_rounded, 'When', DateFormat('EEE, d MMM y · h:mm a').format(e.at)),
                 _Fact(methodNamed(e.method).icon, 'Paid via', e.method, last: e.remindAt == null && e.note.isEmpty),
                 if (e.remindAt != null)

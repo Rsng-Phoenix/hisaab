@@ -166,7 +166,7 @@ class _PlanEditorState extends State<PlanEditor> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final color = Color(_color);
+    final color = context.pal.soft(Color(_color));
     final amount = parsePaise(_amount.text);
     final preview = PlanItem(
       id: 'x',
@@ -406,7 +406,7 @@ class _LookPickerState extends State<_LookPicker> {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final color = Color(_color);
+    final color = context.pal.soft(Color(_color));
     return SheetScaffold(
       title: 'Icon and colour',
       children: [
@@ -458,7 +458,8 @@ class _LookPickerState extends State<_LookPicker> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: Color(c),
+                    // Shown the way it will look in the app (soft), so what you pick is what you see.
+                    color: p.soft(Color(c)),
                     shape: BoxShape.circle,
                     border: Border.all(color: c == _color ? p.text : Colors.transparent, width: 2.5),
                   ),

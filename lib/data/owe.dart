@@ -1,25 +1,127 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
 
-/// "Anuj owes me ₹1,200": a note to remember, nothing more. It never touches the budget or the
-/// ledger (the money itself shows up from your bank when you pay and when they pay back).
+/// One person on the Owes me tab, with three separate amounts:
+/// * [paise]: they owe you (you paid for them, or lent to them);
+/// * [held]: their money sitting in your account, kept for them;
+/// * [back]: money of theirs you used and will return.
+///
+/// It is a note beside the ledger, not ledger rows: the money itself shows up from your bank. Payments
+/// marked "for someone" carry their part on the entry ([Entry.others]) so it never counts as yours.
 class Owe {
-  const Owe({required this.id, required this.name, required this.paise, required this.at});
+  const Owe({
+    required this.id,
+    required this.name,
+    required this.paise,
+    required this.at,
+    this.held = 0,
+    this.back = 0,
+    this.moves = const [],
+  });
 
   final String id;
   final String name;
   final int paise;
+  final int held;
+  final int back;
 
-  /// When it was noted.
+  /// When it was first noted.
   final DateTime at;
 
-  Owe copyWith({String? name, int? paise}) => Owe(id: id, name: name ?? this.name, paise: paise ?? this.paise, at: at);
+  /// What changed it, oldest first (so a payment can be taken back out exactly).
+  final List<OweMove> moves;
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'paise': paise, 'at': at.millisecondsSinceEpoch};
+  /// What you have of theirs in total (kept + to return).
+  int get theirs => held + back;
+
+  bool get empty => paise == 0 && held == 0 && back == 0;
+
+  Owe copyWith({String? name, int? paise, int? held, int? back, List<OweMove>? moves}) => Owe(
+    id: id,
+    name: name ?? this.name,
+    paise: paise ?? this.paise,
+    held: held ?? this.held,
+    back: back ?? this.back,
+    at: at,
+    moves: moves ?? this.moves,
+  );
+
+  /// Adds one change; amounts never go below zero.
+  Owe apply(OweMove m) => copyWith(
+    paise: _pos(paise + m.paise),
+    held: _pos(held + m.held),
+    back: _pos(back + m.back),
+    moves: [...moves, m],
+  );
+
+  static int _pos(int v) => v < 0 ? 0 : v;
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'paise': paise,
+    'at': at.millisecondsSinceEpoch,
+    if (held != 0) 'held': held,
+    if (back != 0) 'back': back,
+    if (moves.isNotEmpty) 'moves': [for (final m in moves) m.toJson()],
+  };
 
   static Owe fromJson(Map<String, Object?> j) => Owe(
     id: j['id'] as String,
     name: j['name'] as String,
     paise: (j['paise'] as num).toInt(),
+    held: (j['held'] as num? ?? 0).toInt(),
+    back: (j['back'] as num? ?? 0).toInt(),
     at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
+    moves: [for (final m in (j['moves'] as List? ?? const [])) OweMove.fromJson(Map<String, Object?>.from(m as Map))],
   );
+}
+
+/// One change to a person's amounts. Each number is added (negative takes away).
+class OweMove {
+  const OweMove({required this.at, required this.what, this.gid, this.paise = 0, this.held = 0, this.back = 0});
+
+  final DateTime at;
+
+  /// Plain words for the history ("Paid for them · Blinkit").
+  final String what;
+
+  /// The ledger entry it came from, if any.
+  final String? gid;
+  final int paise, held, back;
+
+  /// How much money this change was about (each amount moves one way only).
+  int get size => paise.abs() + held.abs() + back.abs();
+
+  Map<String, Object?> toJson() => {
+    'at': at.millisecondsSinceEpoch,
+    'what': what,
+    if (gid != null) 'gid': gid,
+    if (paise != 0) 'p': paise,
+    if (held != 0) 'h': held,
+    if (back != 0) 'b': back,
+  };
+
+  static OweMove fromJson(Map<String, Object?> j) => OweMove(
+    at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
+    what: j['what'] as String? ?? '',
+    gid: j['gid'] as String?,
+    paise: (j['p'] as num? ?? 0).toInt(),
+    held: (j['h'] as num? ?? 0).toInt(),
+    back: (j['b'] as num? ?? 0).toInt(),
+  );
+}
+
+/// What money coming in from someone was.
+enum OweIn {
+  /// They paid back what they owed (any extra is kept as their money).
+  back('Paying me back'),
+
+  /// Their money, for you to keep for them.
+  keep('Their money to keep'),
+
+  /// You borrowed it and will return it.
+  borrow('I borrowed it');
+
+  const OweIn(this.label);
+  final String label;
 }

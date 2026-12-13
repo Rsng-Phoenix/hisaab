@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
 
 import '../../data/money.dart';
 import '../../theme/look.dart';
@@ -22,11 +23,27 @@ class Pressable extends StatefulWidget {
   State<Pressable> createState() => _PressableState();
 }
 
-class _PressableState extends State<Pressable> {
-  bool _down = false;
+class _PressableState extends State<Pressable> with SingleTickerProviderStateMixin {
+  // Real spring physics: press sinks quickly, release springs back with a small bounce,
+  // and a quick tap keeps its speed instead of restarting.
+  static const _down = SpringDescription(mass: 1, stiffness: 900, damping: 48);
+  static const _up = SpringDescription(mass: 1, stiffness: 380, damping: 15);
+  late final AnimationController _c = AnimationController.unbounded(vsync: this, value: 1);
 
-  void _set(bool v) {
-    if (_down != v) setState(() => _down = v);
+  void _to(double target, SpringDescription spring) {
+    if (context.motion(1) == Duration.zero) {
+      _c.value = 1;
+      return;
+    }
+    _c.animateWith(SpringSimulation(spring, _c.value, target, _c.velocity));
+  }
+
+  void _set(bool down) => down ? _to(widget.scale, _down) : _to(1, _up);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
   }
 
   @override
@@ -50,17 +67,35 @@ class _PressableState extends State<Pressable> {
               Haptics.mediumImpact();
               widget.onLongPress!();
             },
-      child: AnimatedScale(
-        scale: _down ? widget.scale : 1,
-        duration: Duration(milliseconds: _down ? 90 : 260),
-        curve: _down ? Curves.easeOut : Curves.elasticOut,
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) => Transform.scale(scale: _c.value, child: child),
         child: widget.child,
       ),
     );
   }
 }
 
-/// Fades + slides its child in once, after [index] x 45 ms. Used for staggered lists.
+/// A spring as a curve: settles with a small natural overshoot instead of a hard stop.
+/// [damping] 1 = no overshoot, lower = bouncier. Ends exactly at 1.
+class SpringCurve extends Curve {
+  const SpringCurve({this.damping = .72, this.stiffness = 10});
+  final double damping, stiffness;
+
+  @override
+  double transformInternal(double t) {
+    final w = stiffness, z = damping;
+    final wd = w * math.sqrt(1 - z * z);
+    return 1 - math.exp(-z * w * t) * (math.cos(wd * t) + (z * w / wd) * math.sin(wd * t));
+  }
+}
+
+/// The app's two springs: a gentle one for moving things, a livelier one for things that pop in.
+const kSpring = SpringCurve();
+const kSpringPop = SpringCurve(damping: .58, stiffness: 11);
+
+/// Fades, slides up and grows a touch into place once, after [index] x 45 ms, settling on a spring.
+/// Used for staggered lists and screens.
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({super.key, required this.child, this.index = 0, this.dy = 14});
   final Widget child;
@@ -72,7 +107,7 @@ class FadeSlideIn extends StatefulWidget {
 }
 
 class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
   bool _started = false;
 
   @override
@@ -104,21 +139,26 @@ class _FadeSlideInState extends State<FadeSlideIn> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final a = CurvedAnimation(parent: _c, curve: Curves.easeOutCubic);
+    final fade = CurvedAnimation(parent: _c, curve: const Interval(0, .5, curve: Curves.easeOut));
+    final move = CurvedAnimation(parent: _c, curve: kSpring);
     return FadeTransition(
-      opacity: a,
+      opacity: fade,
       child: AnimatedBuilder(
-        animation: a,
+        animation: move,
         child: widget.child,
-        builder: (_, child) => Transform.translate(offset: Offset(0, widget.dy * (1 - a.value)), child: child),
+        builder: (_, child) => Transform.translate(
+          offset: Offset(0, widget.dy * 1.4 * (1 - move.value)),
+          child: Transform.scale(scale: .97 + .03 * move.value, child: child),
+        ),
       ),
     );
   }
 }
 
-/// Money text that rolls from its old value to the new one.
+/// Money that rolls like a meter: each digit spins on its own wheel from the old value to the new
+/// one (from zero the first time). Digits that are not reached yet fade in as the number grows.
 class CountUpMoney extends StatefulWidget {
-  const CountUpMoney(this.paise, {super.key, required this.style, this.ms = 700});
+  const CountUpMoney(this.paise, {super.key, required this.style, this.ms = 900});
   final int paise;
   final TextStyle style;
   final int ms;
@@ -138,17 +178,116 @@ class _CountUpMoneyState extends State<CountUpMoney> {
 
   @override
   Widget build(BuildContext context) {
+    final style = widget.style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+    final target = (widget.paise / 100).round();
+    // Layout comes from the final text (₹, commas), so nothing jumps while it rolls.
+    final text = rupees(target * 100);
     return TweenAnimationBuilder<double>(
       key: ValueKey(widget.paise),
-      tween: Tween(begin: _from.toDouble(), end: widget.paise.toDouble()),
+      tween: Tween(begin: (_from / 100).roundToDouble(), end: target.toDouble()),
       duration: context.motion(widget.ms),
-      curve: Curves.easeOutCubic,
-      builder: (_, v, _) => Text(
-        rupees(((v / 100).round()) * 100),
-        style: widget.style,
-        maxLines: 1,
-        overflow: TextOverflow.fade,
-        softWrap: false,
+      curve: Curves.easeOutQuart,
+      builder: (_, v, _) => _Meter(text: text, value: v.abs(), style: style),
+    );
+  }
+}
+
+class _Meter extends StatelessWidget {
+  const _Meter({required this.text, required this.value, required this.style});
+  final String text;
+  final double value;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final chars = text.characters.toList();
+    // Place value of each digit, counted from the right (decimals never show here).
+    final places = List<int>.filled(chars.length, -1);
+    var k = 0;
+    for (var i = chars.length - 1; i >= 0; i--) {
+      if (RegExp(r'[0-9]').hasMatch(chars[i])) places[i] = k++;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < chars.length; i++)
+          places[i] < 0 ? Text(chars[i], style: style) : _Wheel(place: places[i], value: value, style: style),
+      ],
+    );
+  }
+}
+
+/// One digit wheel. The ones wheel turns smoothly; higher wheels turn only while the one below
+/// rolls over from 9 to 0, like a real meter.
+class _Wheel extends StatelessWidget {
+  const _Wheel({required this.place, required this.value, required this.style});
+  final int place;
+  final double value;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final unit = math.pow(10, place).toDouble();
+    final whole = (value / unit).floorToDouble();
+    // This wheel moves only during the last step of the wheels below it (…99 -> …00),
+    // so at any whole number every wheel sits exactly on a digit.
+    final carry = place == 0 ? 0.0 : ((value % unit) - (unit - 1)).clamp(0.0, 1.0);
+    final pos = place == 0 ? value % 10 : (whole % 10) + carry;
+    final d0 = pos.floor() % 10;
+    final f = pos - pos.floor();
+    // Leading digits fade in as the number reaches them.
+    final show = place == 0 ? 1.0 : (value / unit).clamp(0.0, 1.0);
+    return Opacity(
+      opacity: show,
+      child: ClipRect(
+        child: Stack(
+          children: [
+            Opacity(opacity: 0, child: Text('0', style: style)),
+            Positioned.fill(
+              child: FractionalTranslation(
+                translation: Offset(0, -f),
+                child: Text('$d0', style: style),
+              ),
+            ),
+            if (f > 0.001)
+              Positioned.fill(
+                child: FractionalTranslation(
+                  translation: Offset(0, 1 - f),
+                  child: Text('${(d0 + 1) % 10}', style: style),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A thin progress bar that fills on a spring the first time and glides when its value changes.
+class SoftBar extends StatelessWidget {
+  const SoftBar({super.key, required this.value, required this.color, this.track, this.height = 6});
+  final double value;
+  final Color color;
+  final Color? track;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: value.clamp(0.0, 1.0)),
+      duration: context.motion(900),
+      curve: kSpring,
+      builder: (_, v, _) => Container(
+        height: height,
+        decoration: BoxDecoration(color: track ?? p.surface2, borderRadius: BorderRadius.circular(height)),
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: v.clamp(0.0, 1.0),
+          child: Container(
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(height)),
+          ),
+        ),
       ),
     );
   }
@@ -209,7 +348,7 @@ class _MoneyRingState extends State<MoneyRing> with SingleTickerProviderStateMix
       child: AnimatedBuilder(
         animation: _c,
         builder: (_, child) => CustomPaint(
-          painter: _RingPainter(widget.segments, widget.track, widget.width, Curves.easeOutQuart.transform(_c.value)),
+          painter: _RingPainter(widget.segments, widget.track, widget.width, Curves.easeOutExpo.transform(_c.value)),
           child: child,
         ),
         child: Center(child: widget.child),
@@ -258,7 +397,7 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter o) => o.progress != progress || o.segments != segments || o.track != track;
 }
 
-/// Rounded card surface used across screens.
+/// Rounded card surface used across screens. No border: it stands out by being a shade lighter.
 class Panel extends StatelessWidget {
   const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(18), this.color, this.gradient});
   final Widget child;
@@ -275,7 +414,6 @@ class Panel extends StatelessWidget {
         color: gradient == null ? (color ?? p.surface) : null,
         gradient: gradient,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: p.line.withValues(alpha: .7)),
       ),
       child: child,
     );
@@ -341,7 +479,7 @@ class PillChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
-    final accent = color ?? p.accent;
+    final accent = color == null ? p.accent : p.soft(color!);
     return Pressable(
       onTap: onTap,
       child: AnimatedContainer(
@@ -349,9 +487,9 @@ class PillChip extends StatelessWidget {
         curve: Curves.easeOutCubic,
         padding: EdgeInsets.symmetric(horizontal: dense ? 11 : 14, vertical: dense ? 7 : 10),
         decoration: BoxDecoration(
-          color: selected ? accent.withValues(alpha: .16) : p.surface2,
+          color: selected ? (color == null ? p.accentSoft : accent.withValues(alpha: .16)) : p.surface2,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: selected ? accent.withValues(alpha: .7) : Colors.transparent, width: 1.2),
+          border: Border.all(color: selected ? accent.withValues(alpha: .45) : Colors.transparent, width: 1.2),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -379,7 +517,8 @@ class PillChip extends StatelessWidget {
   }
 }
 
-/// Coloured circle with an icon, used for categories.
+/// Rounded square with an icon, used for categories. Calm: a plain surface with the icon in a
+/// softened version of the category colour, so a list of many categories stays quiet.
 class IconBubble extends StatelessWidget {
   const IconBubble({super.key, required this.icon, required this.color, this.size = 42});
   final IconData icon;
@@ -391,8 +530,8 @@ class IconBubble extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color.withValues(alpha: .16), borderRadius: BorderRadius.circular(size * .36)),
-      child: Icon(icon, color: color, size: size * .5),
+      decoration: BoxDecoration(color: context.pal.surface2, borderRadius: BorderRadius.circular(size * .34)),
+      child: Icon(icon, color: context.pal.soft(color), size: size * .48),
     );
   }
 }
@@ -419,9 +558,6 @@ class PrimaryButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: enabled ? c : p.surface2,
           borderRadius: BorderRadius.circular(18),
-          boxShadow: enabled
-              ? [BoxShadow(color: c.withValues(alpha: .35), blurRadius: 18, offset: const Offset(0, 6))]
-              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -475,7 +611,7 @@ void toast(BuildContext context, String msg, {String? action, VoidCallback? onAc
   );
 }
 
-/// Sliding segmented switch. The thumb glides (no overshoot) and is clipped to the track,
+/// Sliding segmented switch. The thumb settles on a firm spring and is clipped to the track,
 /// so it can never spill outside the box. Optional per-segment accent colours.
 class SegmentSwitch extends StatelessWidget {
   const SegmentSwitch({
@@ -512,8 +648,8 @@ class SegmentSwitch extends StatelessWidget {
             return Stack(
               children: [
                 AnimatedPositioned(
-                  duration: context.motion(340),
-                  curve: Curves.easeOutQuart,
+                  duration: context.motion(520),
+                  curve: const SpringCurve(damping: .8, stiffness: 11),
                   left: w * index,
                   top: 0,
                   bottom: 0,
@@ -521,9 +657,8 @@ class SegmentSwitch extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: context.motion(340),
                     decoration: BoxDecoration(
-                      color: solidThumb ? p.surface : c.withValues(alpha: .18),
+                      color: solidThumb ? p.surface : c.withValues(alpha: .16),
                       borderRadius: BorderRadius.circular(12),
-                      border: solidThumb ? null : Border.all(color: c.withValues(alpha: .6)),
                     ),
                   ),
                 ),

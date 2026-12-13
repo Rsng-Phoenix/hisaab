@@ -97,7 +97,7 @@ class _AmbientBackgroundState extends State<AmbientBackground>
             child: CustomPaint(
               painter: _GlowPainter(
                 accent: p.accent,
-                second: p.look.accent == Accent.ocean ? p.violet : p.sky,
+                second: p.look.theme == ColorTheme.ocean ? p.violet : p.sky,
                 strength: dark ? 1 : .6,
                 t: _c,
               ),

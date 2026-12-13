@@ -4,11 +4,13 @@ import 'package:flutter/services.dart';
 
 import '../../data/money.dart';
 import '../../state/app_state.dart';
+import '../../state/banks.dart';
 import '../../state/sms_intake.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/brand.dart';
 import 'appearance_page.dart';
+import 'bank_page.dart';
 import 'data_page.dart';
 import 'reminders_page.dart';
 import 'security_page.dart';
@@ -17,7 +19,7 @@ import 'upi_page.dart';
 import '../widgets/common.dart';
 
 /// Shown in Settings and About. Kept equal to pubspec.yaml by a test (test/version_test.dart).
-const appVersion = '1.15.0';
+const appVersion = '1.17.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -51,6 +53,13 @@ class SettingsScreen extends StatelessWidget {
         const SmsPage(),
       ),
       _Group(
+        Icons.account_balance_rounded,
+        p.sky,
+        'Bank balance',
+        state.banks.isEmpty ? 'Real money in your accounts, beside the budget' : 'In bank ${rupees(state.bankTotal)}',
+        const BankPage(),
+      ),
+      _Group(
         Icons.notifications_rounded,
         p.violet,
         'Reminders',
@@ -69,7 +78,7 @@ class SettingsScreen extends StatelessWidget {
         Icons.palette_rounded,
         p.violet,
         'Appearance',
-        '${_themeLabel(prof.themeMode)} · ${state.look.accent.label} · ${state.look.backdrop.label}',
+        '${_themeLabel(prof.themeMode)} · ${state.look.theme.label}${state.look.pureBlack ? ' · Pure black' : ''}',
         const AppearancePage(),
       ),
       _Group(Icons.info_rounded, p.textDim, 'About', 'Hisaab $appVersion', const _AboutPage()),

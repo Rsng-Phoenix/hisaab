@@ -52,7 +52,7 @@ class PlanItemSheet extends StatelessWidget {
     final i = s.planById(id);
     if (i == null) return const SizedBox(height: 120);
     final p = context.pal;
-    final color = Color(i.color);
+    final color = context.pal.soft(Color(i.color));
     final now = s.now();
     final paidEntries = s.entries.where((e) => e.link == i.id).toList();
 

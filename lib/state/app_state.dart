@@ -19,6 +19,7 @@ import '../logic/plan_math.dart';
 import '../logic/reminder_prefs.dart';
 import '../services/reminders.dart';
 import '../theme/look.dart';
+import 'owes.dart';
 
 class PeriodTotals {
   const PeriodTotals({required this.income, required this.received, required this.spent, required this.moved});
@@ -154,9 +155,9 @@ class AppState extends ChangeNotifier {
       if (e.voided || !p.contains(e.at)) continue;
       switch (e.kind) {
         case EntryKind.spent:
-          spent += e.paise;
+          spent += e.mine;
         case EntryKind.received:
-          received += e.paise;
+          received += e.mine;
         case EntryKind.moved:
           moved += e.paise;
       }
@@ -172,6 +173,9 @@ class AppState extends ChangeNotifier {
     final out = <Part>[];
     for (final e in entries) {
       if (e.voided || !p.contains(e.at)) continue;
+      // Paid for someone else / their money coming in: only your own part counts.
+      final paise = e.kind == EntryKind.moved ? e.paise : e.mine;
+      if (paise <= 0) continue;
       final Line line;
       if (e.category == depositCategory && e.kind != EntryKind.received) {
         line = Line.deposits; // comes back later: not spending, not savings
@@ -186,7 +190,7 @@ class AppState extends ChangeNotifier {
             line = Line.spent;
         }
       }
-      out.add(Part(line: line, title: e.title, paise: e.paise, at: e.at, category: e.category, entryGid: e.gid));
+      out.add(Part(line: line, title: e.title, paise: paise, at: e.at, category: e.category, entryGid: e.gid));
     }
     return out;
   }
@@ -300,7 +304,7 @@ class AppState extends ChangeNotifier {
     final m = <String, int>{};
     for (final e in entries) {
       if (e.voided || e.kind != EntryKind.spent || !p.contains(e.at)) continue;
-      m[e.category] = (m[e.category] ?? 0) + e.paise;
+      if (e.mine > 0) m[e.category] = (m[e.category] ?? 0) + e.mine;
     }
     return m.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
   }
@@ -316,7 +320,7 @@ class AppState extends ChangeNotifier {
     if (limit == null) return null;
     final spent = entries
         .where((e) => !e.voided && e.kind == EntryKind.spent && e.category == category && p.contains(e.at))
-        .fold<int>(0, (a, e) => a + e.paise);
+        .fold<int>(0, (a, e) => a + e.mine);
     return BudgetStatus(category, spent, limit);
   }
 
@@ -522,7 +526,14 @@ class AppState extends ChangeNotifier {
     return saved;
   }
 
-  Future<Entry> setVoid(Entry e, bool voided) => revise(e.copyWith(voided: voided));
+  /// Voiding a payment that was partly for someone also takes it out of the Owes me tab.
+  Future<Entry> setVoid(Entry e, bool voided) async {
+    if (voided && e.others > 0) {
+      await dropOthersOf(e.gid);
+      return revise(e.copyWith(voided: true, others: 0));
+    }
+    return revise(e.copyWith(voided: voided));
+  }
 
   Future<List<Entry>> history(String gid) => store.history(gid);
 

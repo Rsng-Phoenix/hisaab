@@ -212,7 +212,7 @@ class _GroupTileState extends State<_GroupTile> {
             padding: const EdgeInsets.fromLTRB(28, 6, 0, 6),
             child: Row(
               children: [
-                if (cat != null) ...[Icon(cat.icon, size: 15, color: cat.color), const SizedBox(width: 8)],
+                if (cat != null) ...[Icon(cat.icon, size: 15, color: context.pal.soft(cat.color)), const SizedBox(width: 8)],
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

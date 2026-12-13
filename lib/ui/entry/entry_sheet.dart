@@ -12,7 +12,7 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
-import '../widgets/fields.dart' show fixedSheetHeight;
+import '../widgets/fields.dart' show fixedSheetHeight, kSheetCurve;
 import '../widgets/effects.dart';
 
 /// Opens the add / edit sheet. Returns the saved entry, or null if dismissed.
@@ -24,8 +24,8 @@ Future<Entry?> showEntrySheet(BuildContext context, {Entry? editing, Entry? pres
     useSafeArea: true,
     backgroundColor: context.pal.surface,
     sheetAnimationStyle: AnimationStyle(
-      duration: context.motion(420),
-      curve: Curves.easeOutCubic,
+      duration: context.motion(480),
+      curve: kSheetCurve,
       reverseDuration: context.motion(260),
     ),
     builder: (_) => EntrySheet(editing: editing, preset: preset, initialKind: kind),
@@ -650,18 +650,26 @@ class _AmountDisplay extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text('₹', style: ts(30, 700, color)),
+              AnimatedDefaultTextStyle(
+                duration: context.motion(300),
+                style: ts(30, 700, color.withValues(alpha: .8)),
+                child: const Text('₹'),
+              ),
               const SizedBox(width: 6),
               Text(head, style: style),
               if (last.isNotEmpty)
                 TweenAnimationBuilder<double>(
                   key: ValueKey('${typed.length}$last'),
                   tween: Tween(begin: 0, end: 1),
-                  duration: context.motion(180),
-                  curve: Curves.easeOutBack,
+                  duration: context.motion(420),
+                  curve: kSpringPop,
+                  // The newest digit springs up from below and grows into place.
                   builder: (_, v, child) => Opacity(
-                    opacity: v.clamp(0, 1),
-                    child: Transform.translate(offset: Offset(0, 10 * (1 - v)), child: child),
+                    opacity: (v * 2).clamp(0, 1),
+                    child: Transform.translate(
+                      offset: Offset(0, 18 * (1 - v)),
+                      child: Transform.scale(scale: .6 + .4 * v, alignment: Alignment.bottomCenter, child: child),
+                    ),
                   ),
                   child: Text(last, style: style),
                 ),
@@ -690,40 +698,79 @@ class NumPad extends StatelessWidget {
     ];
     return Column(
       children: [
-        for (final r in rows)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                for (var i = 0; i < r.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: Pressable(
-                      haptic: false,
-                      scale: .92,
-                      onTap: () => onKey(r[i]),
-                      onLongPress: r[i] == '⌫'
-                          ? () {
-                              for (var n = 0; n < 12; n++) {
-                                onKey('⌫');
+        for (final (n, r) in rows.indexed)
+          FadeSlideIn(
+            index: n + 1,
+            dy: 10,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  for (var i = 0; i < r.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: Pressable(
+                        haptic: false,
+                        scale: .92,
+                        onTap: () => onKey(r[i]),
+                        onLongPress: r[i] == '⌫'
+                            ? () {
+                                for (var n = 0; n < 12; n++) {
+                                  onKey('⌫');
+                                }
                               }
-                            }
-                          : null,
-                      child: Container(
-                        height: keyHeight,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(18)),
-                        child: r[i] == '⌫'
-                            ? Icon(Icons.backspace_outlined, color: p.textDim, size: 22)
-                            : Text(r[i], style: ts(24, 650, p.text)),
+                            : null,
+                        child: _Key(
+                          height: keyHeight,
+                          child: r[i] == '⌫'
+                              ? Icon(Icons.backspace_outlined, color: p.textDim, size: 22)
+                              : Text(r[i], style: ts(24, 650, p.text)),
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One number-pad key. Lights up in the theme's soft colour while the finger is on it,
+/// then fades back.
+class _Key extends StatefulWidget {
+  const _Key({required this.height, required this.child});
+  final double height;
+  final Widget child;
+
+  @override
+  State<_Key> createState() => _KeyState();
+}
+
+class _KeyState extends State<_Key> {
+  bool _down = false;
+
+  void _set(bool v) {
+    if (_down != v) setState(() => _down = v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedContainer(
+        duration: _down ? const Duration(milliseconds: 60) : context.motion(320),
+        curve: Curves.easeOut,
+        height: widget.height,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: _down ? p.accentSoft : p.surface2, borderRadius: BorderRadius.circular(20)),
+        child: widget.child,
+      ),
     );
   }
 }
@@ -738,9 +785,9 @@ class _BumpOnChange extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       key: ValueKey(value),
-      tween: Tween(begin: .88, end: 1),
-      duration: context.motion(380),
-      curve: Curves.elasticOut,
+      tween: Tween(begin: .86, end: 1),
+      duration: context.motion(480),
+      curve: kSpringPop,
       builder: (_, s, c) => Transform.scale(scale: s, child: c),
       child: child,
     );
@@ -810,9 +857,9 @@ class _MoreTile extends StatelessWidget {
       child: AnimatedContainer(
         duration: context.motion(200),
         decoration: BoxDecoration(
-          color: o.on ? o.color.withValues(alpha: .14) : Colors.transparent,
+          color: o.on ? context.pal.soft(o.color).withValues(alpha: .14) : Colors.transparent,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: o.on ? o.color.withValues(alpha: .7) : Colors.transparent),
+          border: Border.all(color: o.on ? context.pal.soft(o.color).withValues(alpha: .6) : Colors.transparent),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -866,9 +913,9 @@ class _CategoryGrid extends StatelessWidget {
               child: AnimatedContainer(
                 duration: context.motion(200),
                 decoration: BoxDecoration(
-                  color: on ? c.color.withValues(alpha: .14) : Colors.transparent,
+                  color: on ? context.pal.soft(c.color).withValues(alpha: .14) : Colors.transparent,
                   borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: on ? c.color.withValues(alpha: .7) : Colors.transparent),
+                  border: Border.all(color: on ? context.pal.soft(c.color).withValues(alpha: .6) : Colors.transparent),
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,

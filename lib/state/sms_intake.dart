@@ -3,11 +3,14 @@ import 'dart:convert';
 
 import '../data/categories.dart';
 import '../data/models.dart';
+import '../data/owe.dart';
 import '../data/sms_record.dart';
 import '../data/sms_senders.dart';
 import '../data/store.dart';
 import '../logic/sms_parser.dart';
 import 'app_state.dart';
+import 'banks.dart';
+import 'owes.dart';
 
 enum SmsOutcomeKind {
   /// Added to the ledger.
@@ -37,6 +40,7 @@ class SmsOutcome {
     this.sender = '',
     this.notifyId = 0,
     this.todayLeft,
+    this.payback,
   });
 
   final SmsOutcomeKind kind;
@@ -51,6 +55,9 @@ class SmsOutcome {
 
   /// Left to spend today after this SMS; null when no monthly plan is set up.
   final int? todayLeft;
+
+  /// Money in that is exactly what one person owes you: the popup asks if they are paying back.
+  final Owe? payback;
 
   static const skipped = SmsOutcome(SmsOutcomeKind.skipped);
 }
@@ -152,6 +159,30 @@ extension SmsIntake on AppState {
       );
     }
 
+    // Real money moved in that account, whatever it was for.
+    await bankFromSms(
+      bank: bankLabel(h.code),
+      digits: t.account,
+      debit: t.isDebit,
+      paise: t.paise,
+      balance: t.balance,
+      at: at,
+    );
+
+    // Sent to one of your own UPI IDs (an account with no SMS on this phone): not spending.
+    if (t.isDebit && isOwnUpi(t.party)) {
+      await store.saveSms(record.copyWith(status: SmsStatus.self, clearBody: true));
+      return SmsOutcome(
+        SmsOutcomeKind.self,
+        paise: t.paise,
+        debit: true,
+        title: title,
+        sender: h.code,
+        notifyId: notifyId,
+        todayLeft: _todayLeft(),
+      );
+    }
+
     // The other leg of the same payment already came in: money moved between your own accounts.
     if (t.ref != null) {
       final otherLeg = (await store.smsRecords(ref: t.ref)).where(
@@ -207,6 +238,7 @@ extension SmsIntake on AppState {
       sender: h.code,
       notifyId: notifyId,
       todayLeft: _todayLeft(),
+      payback: t.isDebit ? null : paybackMatch(t.paise),
     );
   }
 

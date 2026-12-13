@@ -22,19 +22,16 @@ class OverspendCard extends StatelessWidget {
     final p = context.pal;
     final log = OverspendLog(pic.dayChecks);
     final daysOver = log.count > 0;
-    final color = daysOver ? p.coral : p.mint;
     return Pressable(
       onTap: () => showOverspendLog(context),
       child: Panel(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+        padding: const EdgeInsets.fromLTRB(18, 14, 14, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                IconBubble(icon: daysOver ? Icons.trending_up_rounded : Icons.verified_rounded, color: color, size: 34),
-                const SizedBox(width: 10),
-                Expanded(child: Text('Daily budget', style: ts(14.5, 750, p.text))),
+                Expanded(child: Text('Daily budget', style: ts(14.5, 700, p.text))),
                 MonthBadge(left: pic.left),
                 Icon(Icons.chevron_right_rounded, color: p.textFaint),
               ],
@@ -44,7 +41,7 @@ class OverspendCard extends StatelessWidget {
               daysOver
                   ? 'Over on ${log.count} of ${log.measured} days · ${rupees(log.totalOver)} extra'
                   : 'No day over its safe amount so far',
-              style: ts(13, 650, daysOver ? p.coral : p.textDim, tabular: true),
+              style: ts(12.5, 600, daysOver ? p.coral : p.textDim, tabular: true),
             ),
             const SizedBox(height: 12),
             DayStrip(pic: pic, checks: log.checks),
@@ -90,16 +87,20 @@ class DayStrip extends StatelessWidget {
       child: ExcludeSemantics(
         child: TweenAnimationBuilder<double>(
           tween: Tween(begin: 0, end: 1),
-          duration: context.motion(700),
-          curve: Curves.easeOutCubic,
-          builder: (_, v, _) => Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (var i = 0; i < pic.daysTotal; i++) ...[
-                if (i > 0) const SizedBox(width: _gap),
-                Expanded(child: _bar(p, i, v)),
+          duration: context.motion(1100),
+          curve: Curves.linear,
+          // Fixed height: the spring overshoot never pushes the card's layout around.
+          builder: (_, v, _) => SizedBox(
+            height: _height + 3,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (var i = 0; i < pic.daysTotal; i++) ...[
+                  if (i > 0) const SizedBox(width: _gap),
+                  Expanded(child: _bar(p, i, v)),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -113,11 +114,11 @@ class DayStrip extends StatelessWidget {
         ? p.surface2
         : c.isOver
         ? p.coral
-        : (c.spent == 0 ? p.mint.withValues(alpha: .35) : p.mint);
+        : (c.spent == 0 ? p.mint.withValues(alpha: .3) : p.mint.withValues(alpha: .75));
     final isToday = pic.current && i == pic.today;
-    // Bars rise in order, left to right.
-    final t = ((v * pic.daysTotal - i) / 3).clamp(0.0, 1.0);
-    final h = (isToday ? _height : _height * .72) * (measured ? (.25 + .75 * t) : 1);
+    // Bars spring up one after another, left to right, like a wave.
+    final t = kSpringPop.transform(((v * (pic.daysTotal + 6) - i) / 6).clamp(0.0, 1.0));
+    final h = (isToday ? _height : _height * .72) * (measured ? (.2 + .8 * t) : 1);
     return Container(
       height: h,
       decoration: BoxDecoration(

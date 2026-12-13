@@ -47,7 +47,7 @@ class SqlLedgerStore implements LedgerStore {
   SqlLedgerStore._(this._db);
   final Database _db;
 
-  static const schemaVersion = 8;
+  static const schemaVersion = 9;
   static const fileName = 'hisaab.db';
 
   static Future<SqlLedgerStore> open() async {
@@ -277,7 +277,13 @@ class SqlLedgerStore implements LedgerStore {
         );
       }
     }
-    // Future versions: `if (from < 9) { ... }` - additive only.
+    if (from < 9) {
+      // v9 (v1.17.0): the part of a payment that was for someone else (or their money coming in). Additive.
+      await db.execute('ALTER TABLE entries ADD COLUMN others_paise INTEGER NOT NULL DEFAULT 0');
+      await db.execute('DROP TRIGGER IF EXISTS entries_immutable');
+      await db.execute(_immutableTriggerV9);
+    }
+    // Future versions: `if (from < 10) { ... }` - additive only.
   }
 
   /// Ledger rows: the only change allowed is current 1 -> 0 (superseded by a newer revision).
@@ -290,6 +296,19 @@ class SqlLedgerStore implements LedgerStore {
           AND NEW.important = OLD.important AND NEW.remind_at IS OLD.remind_at
           AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at
           AND NEW.link_id IS OLD.link_id AND NEW.deal_id IS OLD.deal_id)
+        BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''';
+
+  /// Same rule, with the v9 column guarded too.
+  static const _immutableTriggerV9 = '''
+        CREATE TRIGGER entries_immutable BEFORE UPDATE ON entries
+        WHEN NOT (OLD.current = 1 AND NEW.current = 0
+          AND NEW.id = OLD.id AND NEW.gid = OLD.gid AND NEW.rev = OLD.rev AND NEW.kind = OLD.kind
+          AND NEW.paise = OLD.paise AND NEW.title = OLD.title AND NEW.category = OLD.category
+          AND NEW.method = OLD.method AND NEW.at = OLD.at AND NEW.note = OLD.note
+          AND NEW.important = OLD.important AND NEW.remind_at IS OLD.remind_at
+          AND NEW.voided = OLD.voided AND NEW.created_at = OLD.created_at
+          AND NEW.link_id IS OLD.link_id AND NEW.deal_id IS OLD.deal_id
+          AND NEW.others_paise = OLD.others_paise)
         BEGIN SELECT RAISE(ABORT, 'Hisaab ledger rows cannot be changed'); END''';
 
   @override

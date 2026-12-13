@@ -63,9 +63,8 @@ class _ImportBannerState extends State<ImportBanner> with WidgetsBindingObserver
                 child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [p.accent.withValues(alpha: .20), p.sky.withValues(alpha: .10)]),
+                    color: p.accentSoft,
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: p.accent.withValues(alpha: .45)),
                   ),
                   child: Row(
                     children: [

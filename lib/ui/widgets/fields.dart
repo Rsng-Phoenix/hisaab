@@ -181,6 +181,10 @@ class SheetScaffold extends StatelessWidget {
   }
 }
 
+/// Sheets rise fast and ease into place (Material's "emphasized decelerate"): quick, never bouncy,
+/// so a fixed-height sheet never lifts off the bottom edge.
+const kSheetCurve = Cubic(.05, .7, .1, 1);
+
 /// One height for every fixed sheet: tall enough for the biggest mode, never taller than the screen allows.
 double fixedSheetHeight(MediaQueryData mq) {
   final room = mq.size.height - mq.padding.top - mq.padding.bottom - mq.viewInsets.bottom - 24;
@@ -195,8 +199,8 @@ Future<T?> showAppSheet<T>(BuildContext context, Widget child) => showModalBotto
   // Glass: the sheet is frosted and lets a hint of the screen behind show through.
   backgroundColor: context.pal.look.glass ? Colors.transparent : context.pal.surface,
   sheetAnimationStyle: AnimationStyle(
-    duration: context.motion(400),
-    curve: Curves.easeOutCubic,
+    duration: context.motion(460),
+    curve: kSheetCurve,
     reverseDuration: context.motion(240),
   ),
   builder: (ctx) => ctx.pal.look.glass ? GlassSheet(child: child) : child,
@@ -217,10 +221,7 @@ class GlassSheet extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: p.surface.withValues(alpha: dark ? .86 : .90),
-            border: Border(
-              top: BorderSide(color: Colors.white.withValues(alpha: dark ? .07 : .6)),
-            ),
+            color: p.surface.withValues(alpha: dark ? .9 : .92),
           ),
           child: child,
         ),

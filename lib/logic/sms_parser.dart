@@ -21,6 +21,7 @@ class SmsTxn {
     this.account,
     this.party,
     this.refund = false,
+    this.balance,
   });
 
   final SmsDirection direction;
@@ -39,6 +40,9 @@ class SmsTxn {
 
   /// The text calls it a refund or reversal.
   final bool refund;
+
+  /// Money left in the account after this, when the SMS says ("AvlBal:Rs533.94").
+  final int? balance;
 
   bool get isDebit => direction == SmsDirection.debit;
 }
@@ -74,6 +78,11 @@ final _creditVerb = _r(r'\b(?:credited|received|deposited)\b');
 /// Rs.1,277.05 / INR 500 / ₹250. Not "Rs899_90D" (a Jio plan name).
 final _money = _r(r'(?:Rs\.?|INR|₹)\s*([\d,]*\d(?:\.\d{1,2})?)(?![\d_A-Za-z])');
 final _balanceBefore = _r(r'(?:bal|balance|limit|amt)\s*[:.]?\s*$');
+
+/// "AvlBal:Rs533.94", "AvlBal: Rs16508.94", "Avl Bal 25614.66", "Available Balance: INR 1,200".
+final _balance = _r(
+  r'(?<![A-Za-z])(?:Avl\.?\s*Bal(?:ance)?|Avail(?:able)?\.?\s*Bal(?:ance)?)\s*(?:is\s*)?[:.\-]?\s*(?:Rs\.?|INR|₹)?\s*([\d,]*\d(?:\.\d{1,2})?)',
+);
 
 final _refPatterns = [
   _r(r'\bRef(?:erence)?\.?\s*(?:No\.?|ID|Number)?\s*[:.\-]?\s*(\d{6,})'),
@@ -163,6 +172,10 @@ SmsReading readBankSms(String body) {
       account: _account.firstMatch(text)?[1],
       party: (party == null || party.isEmpty) ? null : party,
       refund: RegExp(r'refund|revers', caseSensitive: false).hasMatch(text),
+      balance: switch (_balance.firstMatch(text)) {
+        final m? => _toPaise(m[1]!),
+        null => null,
+      },
     ),
   );
 }

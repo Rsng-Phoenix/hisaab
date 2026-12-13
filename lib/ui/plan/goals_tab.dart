@@ -122,7 +122,7 @@ class _GoalCard extends StatelessWidget {
     final s = AppScope.of(context);
     final p = context.pal;
     final g = goal;
-    final color = Color(g.color);
+    final color = context.pal.soft(Color(g.color));
     final saved = g.savedFrom(s.entries);
     final ratio = g.paise == 0 ? 0.0 : saved / g.paise;
     return Pressable(
@@ -171,7 +171,7 @@ class _DepositCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final i = item;
-    final color = Color(i.color);
+    final color = context.pal.soft(Color(i.color));
     return Pressable(
       scale: .98,
       onTap: () => showPlanItem(context, i),

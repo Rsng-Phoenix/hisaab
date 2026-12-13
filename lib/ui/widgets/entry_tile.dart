@@ -12,7 +12,7 @@ import 'common.dart';
 Color kindColor(BuildContext context, EntryKind k) {
   final p = context.pal;
   return switch (k) {
-    EntryKind.spent => p.coral,
+    EntryKind.spent => p.text, // spending is plain text: red is kept for going over
     EntryKind.received => p.mint,
     EntryKind.moved => p.sky,
   };
@@ -84,7 +84,12 @@ class EntryTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      [e.category, e.method, when, if (e.voided) 'void' else if (e.edited) 'edited'].join(' · '),
+                      [
+                        e.category,
+                        if (e.others > 0 && !e.voided) othersLabel(e) else e.method,
+                        when,
+                        if (e.voided) 'void' else if (e.edited) 'edited',
+                      ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: ts(12.5, 500, p.textDim),
@@ -103,4 +108,11 @@ class EntryTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Short note on a payment that was partly or fully someone else's ("yours ₹300", "not yours").
+String othersLabel(Entry e) {
+  if (e.others <= 0) return '';
+  if (e.mine <= 0) return e.kind == EntryKind.received ? 'not income' : 'not yours';
+  return 'yours ${rupees(e.mine)}';
 }

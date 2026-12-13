@@ -112,7 +112,7 @@ class _BudgetTabState extends State<BudgetTab> {
                 Row(
                   children: [
                     Expanded(
-                      child: _Pill(label: 'Spend', value: room - save, color: p.coral),
+                      child: _Pill(label: 'Spend', value: room - save, color: p.accent),
                     ),
                     const SizedBox(width: 10),
                     // Tap to type an exact amount; the slider moves in ₹500 steps.
@@ -128,7 +128,7 @@ class _BudgetTabState extends State<BudgetTab> {
                 SliderTheme(
                   data: SliderTheme.of(context).copyWith(
                     activeTrackColor: p.sky,
-                    inactiveTrackColor: p.coral.withValues(alpha: .35),
+                    inactiveTrackColor: p.accent.withValues(alpha: .3),
                     thumbColor: p.text,
                     overlayColor: p.sky.withValues(alpha: .12),
                     trackHeight: 6,
@@ -229,7 +229,7 @@ class _BudgetRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.pal;
     final c = categoryNamed(b.category);
-    final color = b.ratio >= 1 ? p.coral : (b.ratio >= .8 ? p.amber : c.color);
+    final color = b.ratio >= 1 ? p.coral : (b.ratio >= .8 ? p.amber : p.soft(c.color));
     return Pressable(
       scale: .98,
       onTap: onTap,
@@ -368,7 +368,7 @@ class _BudgetEditorState extends State<_BudgetEditor> {
     for (var k = 0; k < 3; k++) {
       total += s.entries
           .where((e) => !e.voided && e.kind == EntryKind.spent && e.category == cat && per.contains(e.at))
-          .fold<int>(0, (a, e) => a + e.paise);
+          .fold<int>(0, (a, e) => a + e.mine);
       per = per.shift(-1, s.profile.salaryDay);
     }
     return ceilRupee(total ~/ 3);

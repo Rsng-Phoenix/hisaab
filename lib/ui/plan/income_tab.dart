@@ -51,11 +51,6 @@ class IncomeTab extends StatelessWidget {
       children: [
         FadeSlideIn(
           child: Panel(
-            gradient: LinearGradient(
-              colors: [p.mintSoft, p.surface],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
