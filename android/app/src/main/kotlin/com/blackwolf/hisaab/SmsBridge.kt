@@ -93,6 +93,7 @@ object SmsBridge {
             loader.ensureInitializationComplete(ctx, null)
             val e = FlutterEngine(ctx) // registers the app's plugins (database, notifications)
             engine = e
+            Island.register(e.dartExecutor.binaryMessenger, ctx.applicationContext)
             MethodChannel(e.dartExecutor.binaryMessenger, "hisaab/sms").setMethodCallHandler { call, res ->
                 when (call.method) {
                     "take" -> {

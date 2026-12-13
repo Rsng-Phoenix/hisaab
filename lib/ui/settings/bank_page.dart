@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/money.dart';
+import '../../data/sms_senders.dart';
 import '../../state/app_state.dart';
 import '../../state/banks.dart';
 import '../../state/owes.dart';
@@ -37,6 +38,27 @@ class BankPage extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (list.isNotEmpty) FadeSlideIn(index: 1, child: const BankSummary()),
+          if (list.isEmpty && s.plan.startBalance > 0)
+            FadeSlideIn(
+              index: 1,
+              child: Panel(
+                padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'You gave ${rupees(s.plan.startBalance)} as your balance when you set up Hisaab.',
+                        style: ts(13.5, 600, p.text),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () => showAppSheet<void>(context, _BankSheet(paise: s.plan.startBalance)),
+                      child: Text('Use it', style: ts(13.5, 750, p.accent)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           const SizedBox(height: 10),
           for (var i = 0; i < list.length; i++)
             FadeSlideIn(
@@ -56,7 +78,12 @@ class BankPage extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(list[i].label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 750, p.text)),
+                              Text(
+                                list[i].label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: ts(15, 750, p.text),
+                              ),
                               Text(
                                 '${when.format(list[i].at)} · ${list[i].fromSms ? 'from bank SMS' : 'added up'}',
                                 style: ts(12.5, 500, p.textDim),
@@ -111,6 +138,7 @@ class BankSummary extends StatelessWidget {
     final bank = s.bankTotal;
     final theirs = s.theirsTotal;
     final yours = bank - theirs;
+    final settled = yours + s.owedTotal;
     Widget cell(String label, int paise, Color color) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -134,12 +162,25 @@ class BankSummary extends StatelessWidget {
       onTap: onTap,
       child: Panel(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            cell('In bank', bank, p.text),
-            if (theirs > 0) cell("Others' money", theirs, p.textDim),
-            if (theirs > 0) cell('Yours', yours, yours < 0 ? p.coral : p.mint),
-            if (onTap != null) Icon(Icons.chevron_right_rounded, color: p.textFaint),
+            Row(
+              children: [
+                cell('In bank', bank, p.text),
+                if (theirs > 0) cell("Others' money", theirs, p.textDim),
+                if (theirs > 0) cell('Yours', yours, yours < 0 ? p.coral : p.mint),
+                if (onTap != null) Icon(Icons.chevron_right_rounded, color: p.textFaint),
+              ],
+            ),
+            if (s.owedTotal > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Once everyone pays you back: ${settled < 0 ? '−' : ''}${rupees((settled.abs() / 100).round() * 100)}',
+                  style: ts(12.5, 600, p.textDim, tabular: true),
+                ),
+              ),
           ],
         ),
       ),
@@ -160,8 +201,17 @@ class _BankSheetState extends State<_BankSheet> {
   late final _name = TextEditingController(text: widget.name ?? '');
   late final _amount = TextEditingController(text: widget.paise == null ? '' : paiseToTyped(widget.paise!));
 
-  /// Banks the SMS reader knows, for one-tap names.
-  static const _common = ['Bank of Baroda', 'Bank of India', 'ICICI Bank', 'SBI', 'HDFC Bank', 'Cash'];
+  /// Banks seen in your bank SMS first, then the banks the SMS reader knows, then Cash.
+  late final Future<List<String>> _names = () async {
+    final s = AppScope.read(context);
+    final seen = [for (final r in await s.store.smsRecords()) bankLabel(r.sender)];
+    final counts = <String, int>{};
+    for (final n in seen) {
+      counts[n] = (counts[n] ?? 0) + 1;
+    }
+    final mine = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return {...mine, ...knownBankSenders.values, 'Cash'}.toList();
+  }();
 
   @override
   void dispose() {
@@ -208,18 +258,21 @@ class _BankSheetState extends State<_BankSheet> {
         ),
         if (widget.name == null) ...[
           const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final n in _common.where((n) => !taken.contains(n)))
-                PillChip(
-                  dense: true,
-                  label: n,
-                  selected: _name.text.trim() == n,
-                  onTap: () => setState(() => _name.text = n),
-                ),
-            ],
+          FutureBuilder<List<String>>(
+            future: _names,
+            builder: (_, snap) => Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final n in (snap.data ?? const <String>[]).where((n) => !taken.contains(n)).take(8))
+                  PillChip(
+                    dense: true,
+                    label: n,
+                    selected: _name.text.trim() == n,
+                    onTap: () => setState(() => _name.text = n),
+                  ),
+              ],
+            ),
           ),
         ],
         const FieldLabel('Balance right now'),
@@ -227,7 +280,7 @@ class _BankSheetState extends State<_BankSheet> {
         Padding(
           padding: const EdgeInsets.only(top: 10),
           child: Text(
-            'Use the name the SMS popup shows (like "Bank of Baroda") so its SMS keep it up to date.',
+            'Pick the bank name the SMS popup shows, so its SMS keep this up to date.',
             style: ts(12, 500, p.textFaint),
           ),
         ),

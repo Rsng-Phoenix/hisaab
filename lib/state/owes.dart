@@ -6,7 +6,24 @@ import '../data/models.dart';
 import '../data/money.dart';
 import '../data/owe.dart';
 import '../data/store.dart';
+import '../logic/split_reader.dart';
 import 'app_state.dart';
+
+/// How the other side of a payment looks in bank SMS: the UPI ID in the note, or the name the bank
+/// gave (only for entries that came from an SMS). Null for plain labels like "UPI payment".
+String? payeeOf(Entry e) {
+  final upi = RegExp(r'[\w.\-]+@[\w.]+').firstMatch(e.note)?[0];
+  if (upi != null) return upi.toLowerCase();
+  if (!e.note.startsWith('From ')) return null;
+  return payeeName(e.title);
+}
+
+/// "name:asha soni" for a real name; null for the plain labels used when the SMS has no name.
+String? payeeName(String title) {
+  const plain = {'upi payment', 'bank payment', 'money received', 'bank charges'};
+  final t = title.trim().toLowerCase();
+  return t.isEmpty || plain.contains(t) ? null : 'name:$t';
+}
 
 /// The Owes me tab: per person, what they owe you, their money you keep, and what you borrowed from
 /// them. Kept as one small setting. A payment marked "for someone" also carries the amount on its
@@ -29,6 +46,9 @@ extension Owes on AppState {
   /// Everyone together: what they owe you.
   int get owedTotal => owes.fold(0, (a, o) => a + o.paise);
 
+  /// Everyone together: what you borrowed and will return.
+  int get youOweTotal => owes.fold(0, (a, o) => a + o.back);
+
   /// Everyone together: their money in your account (kept + to return).
   int get theirsTotal => owes.fold(0, (a, o) => a + o.theirs);
 
@@ -43,6 +63,15 @@ extension Owes on AppState {
   }
 
   static DateTime _lastTouch(Owe o) => o.moves.isEmpty ? o.at : o.moves.last.at;
+
+  /// The person whose payments look like [payee] in SMS (learned from earlier payments).
+  Owe? oweForPayee(String? payee) {
+    if (payee == null) return null;
+    for (final o in owes) {
+      if (o.payees.contains(payee)) return o;
+    }
+    return null;
+  }
 
   Owe? oweNamed(String name) {
     final key = name.trim().toLowerCase();
@@ -78,7 +107,9 @@ extension Owes on AppState {
     if (i < 0) i = list.indexWhere((o) => o.name.toLowerCase() == clean.toLowerCase());
     final before = i >= 0 ? list[i] : Owe(id: newGid(), name: clean, paise: 0, at: now());
     final after = before
-        .apply(_move('Changed by hand', paise: paise - before.paise, held: held - before.held, back: back - before.back))
+        .apply(
+          _move('Changed by hand', paise: paise - before.paise, held: held - before.held, back: back - before.back),
+        )
         .copyWith(name: clean);
     if (i >= 0) {
       list[i] = after;
@@ -139,6 +170,8 @@ extension Owes on AppState {
       );
       total += s.value;
     }
+    // Paid to one person: next time money goes to the same UPI ID / name, ask about them directly.
+    if (shares.length == 1) _learnPayee(list, shares.keys.single, payeeOf(e));
     await _write(list);
     return revise(e.copyWith(others: math.min(total, e.paise)));
   }
@@ -160,6 +193,7 @@ extension Owes on AppState {
         m = OweMove(at: e.at, what: 'Borrowed', gid: e.gid, back: paise);
     }
     list[i] = o.apply(m);
+    _learnPayee(list, name.trim(), payeeOf(e));
     await _write(list);
     return revise(e.copyWith(others: math.min(paise, e.paise)));
   }
@@ -184,10 +218,67 @@ extension Owes on AppState {
         if (m.gid == gid) (name: o.name, move: m),
   ];
 
-  /// The person most likely paying back [paise]: exactly what one person owes.
-  Owe? paybackMatch(int paise) {
+  /// The person most likely paying back: the one this payer is known to be, or else the only
+  /// person who owes exactly [paise].
+  Owe? paybackMatch(int paise, {String? payee}) {
+    final known = oweForPayee(payee);
+    if (known != null) return known;
     final hits = owes.where((o) => o.paise == paise).toList();
     return hits.length == 1 ? hits.single : null;
+  }
+
+  // ---------------- screenshots from split apps ----------------
+
+  /// What [found] would change, person by person (shown before applying). Names are matched to
+  /// people already here: same name, or the same first name when only one person has it.
+  List<({SplitBalance found, Owe? person})> splitPreview(List<SplitBalance> found) => [
+    for (final f in found) (found: f, person: _matchName(f.name)),
+  ];
+
+  /// Sets each person's "owes you" / "you owe them" to what the split app says (it is the record
+  /// there). Money of theirs you keep is not in split apps, so it is left alone. Never adds twice:
+  /// importing the same screenshots again changes nothing.
+  Future<int> applySplit(List<SplitBalance> found, {String source = 'split app'}) async {
+    final list = [...owes];
+    var changed = 0;
+    for (final f in found) {
+      final match = _matchName(f.name);
+      var i = match == null ? -1 : list.indexWhere((o) => o.id == match.id);
+      if (i < 0) {
+        list.add(Owe(id: newGid(), name: f.name, paise: 0, at: now()));
+        i = list.length - 1;
+      }
+      final o = list[i];
+      final paise = f.theyOweYou ? f.paise : 0;
+      final back = f.theyOweYou ? 0 : f.paise;
+      if (o.paise == paise && o.back == back) continue;
+      list[i] = o.apply(_move('From $source', paise: paise - o.paise, back: back - o.back));
+      changed++;
+    }
+    await _write(list);
+    return changed;
+  }
+
+  Owe? _matchName(String name) {
+    final exact = oweNamed(name);
+    if (exact != null) return exact;
+    String first(String n) => n.trim().split(RegExp(r'\s+')).first.toLowerCase();
+    final hits = owes.where((o) => first(o.name) == first(name)).toList();
+    return hits.length == 1 ? hits.single : null;
+  }
+
+  void _learnPayee(List<Owe> list, String name, String? payee) {
+    if (payee == null) return;
+    for (var j = 0; j < list.length; j++) {
+      final o = list[j];
+      final has = o.payees.contains(payee);
+      final mine = o.name.toLowerCase() == name.toLowerCase();
+      if (mine && !has) list[j] = o.copyWith(payees: [...o.payees, payee]);
+      if (!mine && has) {
+        // The same UPI ID now belongs to someone else.
+        list[j] = o.copyWith(payees: o.payees.where((p) => p != payee).toList());
+      }
+    }
   }
 
   // ---------------- inside ----------------

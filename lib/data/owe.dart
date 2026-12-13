@@ -16,6 +16,7 @@ class Owe {
     this.held = 0,
     this.back = 0,
     this.moves = const [],
+    this.payees = const [],
   });
 
   final String id;
@@ -30,12 +31,16 @@ class Owe {
   /// What changed it, oldest first (so a payment can be taken back out exactly).
   final List<OweMove> moves;
 
+  /// How their payments look in bank SMS (a UPI ID, or "name:asha soni"), learned when you mark a
+  /// payment for or from them. The next SMS to / from one of these asks about them directly.
+  final List<String> payees;
+
   /// What you have of theirs in total (kept + to return).
   int get theirs => held + back;
 
   bool get empty => paise == 0 && held == 0 && back == 0;
 
-  Owe copyWith({String? name, int? paise, int? held, int? back, List<OweMove>? moves}) => Owe(
+  Owe copyWith({String? name, int? paise, int? held, int? back, List<OweMove>? moves, List<String>? payees}) => Owe(
     id: id,
     name: name ?? this.name,
     paise: paise ?? this.paise,
@@ -43,6 +48,7 @@ class Owe {
     back: back ?? this.back,
     at: at,
     moves: moves ?? this.moves,
+    payees: payees ?? this.payees,
   );
 
   /// Adds one change; amounts never go below zero.
@@ -63,6 +69,7 @@ class Owe {
     if (held != 0) 'held': held,
     if (back != 0) 'back': back,
     if (moves.isNotEmpty) 'moves': [for (final m in moves) m.toJson()],
+    if (payees.isNotEmpty) 'payees': payees,
   };
 
   static Owe fromJson(Map<String, Object?> j) => Owe(
@@ -73,6 +80,7 @@ class Owe {
     back: (j['back'] as num? ?? 0).toInt(),
     at: DateTime.fromMillisecondsSinceEpoch((j['at'] as num).toInt()),
     moves: [for (final m in (j['moves'] as List? ?? const [])) OweMove.fromJson(Map<String, Object?>.from(m as Map))],
+    payees: [for (final p in (j['payees'] as List? ?? const [])) p as String],
   );
 }
 

@@ -16,6 +16,9 @@ val keyProps = Properties().apply {
     if (f.exists()) load(FileInputStream(f))
 }
 
+// Flutter's --target-platform names -> Android chip folders.
+val flutterChips = mapOf("android-arm64" to "arm64-v8a", "android-arm" to "armeabi-v7a", "android-x64" to "x86_64")
+
 android {
     namespace = "com.blackwolf.hisaab"
     compileSdk = flutter.compileSdkVersion
@@ -57,6 +60,18 @@ android {
         release {
             if (keyProps.isEmpty()) throw GradleException("Release key not found at " + keyPropsPath)
             signingConfig = signingConfigs.getByName("release")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Plugins with native code (the ML Kit text reader) ship a copy per chip type, and Flutter's
+            // plugin keeps three. When Flutter builds for chosen chips (--target-platform), keep only
+            // those; a plain build or --split-per-abi is left as Flutter sets it.
+            val chips = (project.findProperty("target-platform") as String?)
+                ?.split(",")
+                ?.mapNotNull { flutterChips[it.trim()] }
+                .orEmpty()
+            if (chips.isNotEmpty() && project.findProperty("split-per-abi") != "true") {
+                ndk.abiFilters.clear()
+                ndk.abiFilters += chips
+            }
         }
         debug {
             // Same key for debug so a debug build can update a release install without wiping data.

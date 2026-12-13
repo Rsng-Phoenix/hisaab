@@ -41,6 +41,8 @@ class SmsOutcome {
     this.notifyId = 0,
     this.todayLeft,
     this.payback,
+    this.person,
+    this.todayBudget,
   });
 
   final SmsOutcomeKind kind;
@@ -56,8 +58,15 @@ class SmsOutcome {
   /// Left to spend today after this SMS; null when no monthly plan is set up.
   final int? todayLeft;
 
-  /// Money in that is exactly what one person owes you: the popup asks if they are paying back.
+  /// Money in from someone who owes you (known UPI ID, or exactly what one person owes): the popup
+  /// asks if they are paying back.
   final Owe? payback;
+
+  /// Today's whole allowance (with [todayLeft], how full today's bar is); null without a plan.
+  final int? todayBudget;
+
+  /// Money out to someone you paid for before (same UPI ID / name): the popup asks "For them?".
+  final Owe? person;
 
   static const skipped = SmsOutcome(SmsOutcomeKind.skipped);
 }
@@ -185,9 +194,9 @@ extension SmsIntake on AppState {
 
     // The other leg of the same payment already came in: money moved between your own accounts.
     if (t.ref != null) {
-      final otherLeg = (await store.smsRecords(ref: t.ref)).where(
-        (r) => r.key != key && r.debit != t.isDebit && r.status != SmsStatus.review,
-      );
+      final otherLeg = (await store.smsRecords(
+        ref: t.ref,
+      )).where((r) => r.key != key && r.debit != t.isDebit && r.status != SmsStatus.review);
       if (otherLeg.isNotEmpty) {
         for (final r in otherLeg) {
           if (r.status == SmsStatus.added && r.entryGid != null) {
@@ -238,7 +247,9 @@ extension SmsIntake on AppState {
       sender: h.code,
       notifyId: notifyId,
       todayLeft: _todayLeft(),
-      payback: t.isDebit ? null : paybackMatch(t.paise),
+      payback: t.isDebit ? null : paybackMatch(t.paise, payee: smsPayee(t)),
+      person: t.isDebit ? oweForPayee(smsPayee(t)) : null,
+      todayBudget: _todayBudget(),
     );
   }
 
@@ -314,6 +325,11 @@ extension SmsIntake on AppState {
     return n;
   }
 
+  int? _todayBudget() {
+    final pic = picture(currentPeriod);
+    return pic.moneyIn <= 0 ? null : pic.todayAllowance;
+  }
+
   int? _todayLeft() {
     final pic = picture(currentPeriod);
     if (pic.moneyIn <= 0) return null; // no plan / income yet: there is no daily budget to show
@@ -332,6 +348,13 @@ extension SmsIntake on AppState {
     if (t.party != null && t.party!.contains('@')) t.party!,
     if (t.ref != null) 'Ref ${t.ref}',
   ].join(' · ');
+}
+
+/// How the other side of an SMS payment is remembered (same as [payeeOf] for its entry).
+String? smsPayee(SmsTxn t) {
+  final p = t.party;
+  if (p != null && p.contains('@')) return p.toLowerCase();
+  return payeeName(smsTitle(t));
 }
 
 /// One key per SMS meaning. With a reference number, every SMS about the same payment in the same

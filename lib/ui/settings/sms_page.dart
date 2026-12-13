@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../data/money.dart';
 import '../../data/sms_record.dart';
 import '../../data/sms_senders.dart';
+import '../../services/island.dart';
 import '../../services/native.dart';
 import '../../services/sms_notify.dart';
 import '../../state/app_state.dart';
@@ -142,6 +143,8 @@ class _SmsPageState extends State<SmsPage> with WidgetsBindingObserver {
                         icon: const Icon(Icons.notifications_active_rounded),
                         label: const Text('Preview the popup'),
                       ),
+                      const SizedBox(height: 18),
+                      const _IslandSettings(),
                       if (_waiting.isNotEmpty) ...[
                         const SizedBox(height: 18),
                         const SectionTitle('Looks like a payment?'),
@@ -199,11 +202,7 @@ class _SmsPageState extends State<SmsPage> with WidgetsBindingObserver {
                           runSpacing: 8,
                           children: [
                             for (final code in s.smsTrusted)
-                              PillChip(
-                                dense: true,
-                                label: '$code  ✕',
-                                onTap: () => s.setSenderTrusted(code, false),
-                              ),
+                              PillChip(dense: true, label: '$code  ✕', onTap: () => s.setSenderTrusted(code, false)),
                           ],
                         ),
                       ],
@@ -403,6 +402,135 @@ class _CatchUpSheetState extends State<_CatchUpSheet> {
               ),
             ),
           ),
+      ],
+    );
+  }
+}
+
+/// Live in status bar (Android 16+): the optional short Live Update after each bank SMS. On phones
+/// that show Live Updates in their island (vivo Origin Island on some builds) it shows there.
+class _IslandSettings extends StatefulWidget {
+  const _IslandSettings();
+
+  @override
+  State<_IslandSettings> createState() => _IslandSettingsState();
+}
+
+class _IslandSettingsState extends State<_IslandSettings> with WidgetsBindingObserver {
+  bool? _supported;
+  bool _allowed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _check();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from the phone's settings: the switch there may have changed.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) _check();
+  }
+
+  Future<void> _check() async {
+    final sup = await NativeIsland.supported();
+    final ok = sup && await NativeIsland.allowed();
+    if (!mounted) return;
+    setState(() {
+      _supported = sup;
+      _allowed = ok;
+    });
+  }
+
+  String _secs(int s) => s < 60 ? '${s}s' : '${s ~/ 60} min';
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final p = context.pal;
+    final prefs = s.islandPrefs;
+    if (_supported == false) {
+      return Text('Live in status bar needs Android 16 or newer.', style: ts(12.5, 500, p.textFaint));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SectionTitle('Live in status bar'),
+        SwitchRow(
+          title: 'Show it live (island)',
+          sub:
+              'After each bank SMS: amount and what is left today as a live chip. Phones with an '
+              'island (like Origin Island) show it there.',
+          value: prefs.on,
+          onChanged: (v) => s.setIsland(on: v),
+        ),
+        if (prefs.on) ...[
+          const SizedBox(height: 10),
+          Text('Goes away after', style: ts(12.5, 600, p.textDim)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final c in IslandPrefs.choices)
+                PillChip(
+                  dense: true,
+                  label: _secs(c),
+                  selected: prefs.seconds == c,
+                  onTap: () => s.setIsland(seconds: c),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (!_allowed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Your phone is not letting Hisaab show live notes yet. Turn on "Live notifications" '
+                '(or "Live updates") for Hisaab.',
+                style: ts(12.5, 600, p.amber, height: 1.4),
+              ),
+            ),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: NativeIsland.openSettings,
+                  child: Text(_allowed ? 'Phone settings' : 'Allow it'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    final pic = s.picture(s.currentPeriod);
+                    final budget = pic.todayAllowance;
+                    final left = pic.todayLeft - 25000;
+                    NativeIsland.show(
+                      id: 7401,
+                      title: '₹250 · Sample shop',
+                      text: budget <= 0
+                          ? 'Preview'
+                          : 'Preview: ${rupees(left.abs())} ${left < 0 ? 'over' : 'left'} today',
+                      chip: budget <= 0 ? '−₹250' : rupeesShort(left),
+                      used: budget <= 0 ? 0 : (budget - left) / budget,
+                      over: left < 0,
+                      seconds: prefs.seconds,
+                    );
+                  },
+                  child: const Text('Try it'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ],
     );
   }

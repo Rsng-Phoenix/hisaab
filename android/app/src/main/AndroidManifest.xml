@@ -5,6 +5,8 @@
          arrives; READ_SMS is only for the one-time catch-up of past bank SMS. Nothing is sent anywhere. -->
     <uses-permission android:name="android.permission.RECEIVE_SMS"/>
     <uses-permission android:name="android.permission.READ_SMS"/>
+    <!-- Android 16+: lets the optional "Live in status bar" note be promoted (island / status chip). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
     <application
         android:label="Hisaab"
         android:allowBackup="true"

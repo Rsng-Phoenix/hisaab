@@ -6,6 +6,7 @@ import '../../theme/look.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
+import '../widgets/theme_reveal.dart';
 import '../widgets/fields.dart';
 
 /// Settings > Appearance: light/dark, colour theme, Pure black and effects.
@@ -19,6 +20,8 @@ class AppearancePage extends StatelessWidget {
     final look = s.look;
     final dark = Theme.of(context).brightness == Brightness.dark;
     Future<void> save(Look l) => s.saveLook(l);
+    // Colour changes open as a circle from your finger; other switches just save.
+    Future<void> reveal(Future<void> Function() change) => ThemeReveal.run(context, change);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Appearance')),
@@ -39,7 +42,7 @@ class AppearancePage extends StatelessWidget {
                     label: m.$2,
                     icon: m.$3,
                     selected: s.profile.themeMode == m.$1,
-                    onTap: () => s.saveProfile(s.profile.copyWith(themeMode: m.$1)),
+                    onTap: () => reveal(() => s.saveProfile(s.profile.copyWith(themeMode: m.$1))),
                   ),
                 ),
                 if (m.$1 != 'light') const SizedBox(width: 8),
@@ -60,7 +63,7 @@ class AppearancePage extends StatelessWidget {
                   theme: t,
                   palette: Palette.build(Theme.of(context).brightness, look.copyWith(theme: t)),
                   selected: look.theme == t,
-                  onTap: () => save(look.copyWith(theme: t)),
+                  onTap: () => reveal(() => save(look.copyWith(theme: t))),
                 ),
             ],
           ),
@@ -74,42 +77,7 @@ class AppearancePage extends StatelessWidget {
             title: 'Pure black',
             sub: dark ? 'True black backgrounds. Saves battery on AMOLED screens' : 'Shows in dark mode',
             value: look.pureBlack,
-            onChanged: (v) => save(look.copyWith(pureBlack: v)),
-          ),
-          const FieldLabel('Effects'),
-          SwitchRow(
-            title: 'Background glow',
-            sub: 'A soft wash of the theme colour behind the main screens',
-            value: look.glow,
-            onChanged: (v) => save(look.copyWith(glow: v)),
-          ),
-          const SizedBox(height: 8),
-          SwitchRow(
-            title: 'Moving aurora',
-            sub: 'The glow drifts slowly. Uses a little more battery',
-            value: look.aurora,
-            onChanged: (v) => save(look.copyWith(aurora: v, glow: v ? true : look.glow)),
-          ),
-          const SizedBox(height: 8),
-          SwitchRow(
-            title: 'Glass',
-            sub: 'Frosted blur on the bottom bar and sheets',
-            value: look.glass,
-            onChanged: (v) => save(look.copyWith(glass: v)),
-          ),
-          const SizedBox(height: 8),
-          SwitchRow(
-            title: 'Celebrations',
-            sub: 'A small burst when a goal is reached or a month ends within budget',
-            value: look.celebrate,
-            onChanged: (v) => save(look.copyWith(celebrate: v)),
-          ),
-          const SizedBox(height: 8),
-          SwitchRow(
-            title: 'Haptics',
-            sub: 'Small taps you feel when you press and save',
-            value: look.haptics,
-            onChanged: (v) => save(look.copyWith(haptics: v)),
+            onChanged: (v) => reveal(() => save(look.copyWith(pureBlack: v))),
           ),
           const FieldLabel('Motion'),
           Row(
@@ -124,6 +92,45 @@ class AppearancePage extends StatelessWidget {
                 ),
                 if (m != MotionLevel.off) const SizedBox(width: 8),
               ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          _MoreEffects(
+            children: [
+              SwitchRow(
+                title: 'Background glow',
+                sub: 'A soft wash of the theme colour behind the main screens',
+                value: look.glow,
+                onChanged: (v) => save(look.copyWith(glow: v)),
+              ),
+              const SizedBox(height: 8),
+              SwitchRow(
+                title: 'Moving aurora',
+                sub: 'The glow drifts slowly. Uses a little more battery',
+                value: look.aurora,
+                onChanged: (v) => save(look.copyWith(aurora: v, glow: v ? true : look.glow)),
+              ),
+              const SizedBox(height: 8),
+              SwitchRow(
+                title: 'Glass',
+                sub: 'Frosted blur on the bottom bar and sheets',
+                value: look.glass,
+                onChanged: (v) => save(look.copyWith(glass: v)),
+              ),
+              const SizedBox(height: 8),
+              SwitchRow(
+                title: 'Celebrations',
+                sub: 'A small burst when a goal is reached or a month ends within budget',
+                value: look.celebrate,
+                onChanged: (v) => save(look.copyWith(celebrate: v)),
+              ),
+              const SizedBox(height: 8),
+              SwitchRow(
+                title: 'Haptics',
+                sub: 'Small taps you feel when you press and save',
+                value: look.haptics,
+                onChanged: (v) => save(look.copyWith(haptics: v)),
+              ),
             ],
           ),
           const SizedBox(height: 6),
@@ -267,6 +274,57 @@ class _ThemeTile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The extra effects, folded away so the page stays short. Opens with a tap.
+class _MoreEffects extends StatefulWidget {
+  const _MoreEffects({required this.children});
+  final List<Widget> children;
+
+  @override
+  State<_MoreEffects> createState() => _MoreEffectsState();
+}
+
+class _MoreEffectsState extends State<_MoreEffects> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Pressable(
+          scale: .98,
+          onTap: () => setState(() => _open = !_open),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+            child: Row(
+              children: [
+                Expanded(child: Text('More effects', style: ts(15, 700, p.text))),
+                Text('Glow, glass, haptics', style: ts(12.5, 550, p.textDim)),
+                const SizedBox(width: 6),
+                AnimatedRotation(
+                  turns: _open ? .5 : 0,
+                  duration: context.motion(320),
+                  curve: kSpring,
+                  child: Icon(Icons.expand_more_rounded, color: p.textDim),
+                ),
+              ],
+            ),
+          ),
+        ),
+        AnimatedSize(
+          duration: context.motion(360),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.topCenter,
+          child: _open
+              ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children)
+              : const SizedBox(width: double.infinity),
+        ),
+      ],
     );
   }
 }

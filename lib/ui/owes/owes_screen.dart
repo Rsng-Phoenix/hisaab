@@ -11,6 +11,7 @@ import '../../theme/theme.dart';
 import '../plan/upcoming_tab.dart' show AddButton;
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import 'split_import.dart';
 
 /// Owes me: per person, what they owe you, their money you keep, and money of theirs you will
 /// return. Payments marked "For someone" / "From someone" land here and never count as yours.
@@ -72,6 +73,33 @@ class OwesScreen extends StatelessWidget {
             ),
           const SizedBox(height: 8),
           AddButton(label: 'Someone owes me', onTap: () => showOweSheet(context)),
+          const SizedBox(height: 8),
+          Pressable(
+            scale: .98,
+            onTap: () => importSplitScreenshots(context),
+            child: Panel(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+              child: Row(
+                children: [
+                  Icon(Icons.document_scanner_rounded, color: p.accent),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Update from screenshots', style: ts(15, 700, p.text)),
+                        Text(
+                          'PhonePe group balances and similar · read on your phone',
+                          style: ts(12.5, 500, p.textDim),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: p.textFaint),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

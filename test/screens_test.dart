@@ -603,6 +603,16 @@ void main() {
     expect(p.accent, ColorTheme.violet.dark.accent);
     expect(p.mint, Palette.dark.mint);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/51_appearance.png'));
+    // Changing theme again: the new one opens as a circle from the finger over the old one.
+    await t.tap(find.text('Ember'));
+    // Taking the still picture of the old look needs real time, not the test clock.
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await t.pump();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 120));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/53_theme_reveal.png'));
+    await _settle(t);
+    expect(s.look.theme, ColorTheme.sunset);
   });
 
   testWidgets('effects: still glow settles (no loop), aurora keeps drawing, off removes it', (t) async {

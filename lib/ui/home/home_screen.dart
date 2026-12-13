@@ -130,17 +130,10 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                 ],
-                if (pic.daysLeft > 0) ...[
-                  const SizedBox(height: 10),
-                  FadeSlideIn(
-                    index: i++,
-                    child: _TodayCard(pic: pic),
-                  ),
-                ],
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   index: i++,
-                  child: _NextAndOwed(next: next, owed: state.owedTotal, onOwes: onOwes),
+                  child: _NextAndOwed(next: next, owed: state.owedTotal, youOwe: state.youOweTotal, onOwes: onOwes),
                 ),
                 if (shortcuts.isNotEmpty) ...[
                   const SizedBox(height: 12),
@@ -293,14 +286,16 @@ class _HeroCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 16),
+          if (pic.daysLeft > 0) ...[const SizedBox(height: 16), _TodayStrip(pic: pic)],
+          const SizedBox(height: 14),
           Container(height: 1, color: p.line),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Row(
             children: [
               _Stat(line: Line.spent, label: 'Spent', value: pic.spent, period: period),
               _Stat(line: Line.committed, label: 'Bills', value: pic.committed, period: period),
-              if (pic.savingsBucket > 0) _Stat(line: Line.savings, label: 'Saved', value: pic.savingsBucket, period: period),
+              if (pic.savingsBucket > 0)
+                _Stat(line: Line.savings, label: 'Saved', value: pic.savingsBucket, period: period),
               if (pic.deposits > 0) _Stat(line: Line.deposits, label: 'Deposit', value: pic.deposits, period: period),
             ],
           ),
@@ -345,9 +340,9 @@ class _Stat extends StatelessWidget {
   }
 }
 
-/// "Safe to spend today" with a bar of how much of it is used.
-class _TodayCard extends StatelessWidget {
-  const _TodayCard({required this.pic});
+/// Today inside the main card: what is safe to spend today and a bar of how much of it is used.
+class _TodayStrip extends StatelessWidget {
+  const _TodayStrip({required this.pic});
   final MonthPicture pic;
 
   @override
@@ -357,16 +352,17 @@ class _TodayCard extends StatelessWidget {
     final left = pic.todayLeft;
     final ratio = allow <= 0 ? 1.0 : (pic.spentToday / allow).clamp(0.0, 1.0);
     final color = left < 0 ? p.coral : (ratio > .8 ? p.amber : p.accent);
-    return Panel(
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(color: p.surface2, borderRadius: BorderRadius.circular(18)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Expanded(child: Text('Safe to spend today', style: ts(14, 650, p.text))),
-              CountUpMoney(left < 0 ? 0 : (left ~/ 100) * 100, ms: 800, style: ts(21, 800, color, tabular: true)),
+              Expanded(child: Text('Safe to spend today', style: ts(13.5, 650, p.text))),
+              CountUpMoney(left < 0 ? 0 : (left ~/ 100) * 100, ms: 800, style: ts(19, 800, color, tabular: true)),
             ],
           ),
           const SizedBox(height: 10),
@@ -395,22 +391,26 @@ class _TodayCard extends StatelessWidget {
 
 /// Next bill and money owed to you, side by side as two small tiles (or one wide one).
 class _NextAndOwed extends StatelessWidget {
-  const _NextAndOwed({required this.next, required this.owed, this.onOwes});
+  const _NextAndOwed({required this.next, required this.owed, required this.youOwe, this.onOwes});
   final NextUp? next;
   final int owed;
+  final int youOwe;
   final VoidCallback? onOwes;
 
   @override
   Widget build(BuildContext context) {
-    final nextTile = next == null ? const _NextUpEmpty() : _NextUpCard(next: next!, compact: owed > 0);
-    if (owed <= 0) return nextTile;
+    final people = owed > 0 || youOwe > 0;
+    final nextTile = next == null ? const _NextUpEmpty() : _NextUpCard(next: next!, compact: people);
+    if (!people) return nextTile;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: nextTile),
           const SizedBox(width: 10),
-          Expanded(child: _OwedTile(total: owed, onTap: onOwes)),
+          Expanded(
+            child: _OwedTile(owed: owed, youOwe: youOwe, onTap: onOwes),
+          ),
         ],
       ),
     );
@@ -565,8 +565,9 @@ class _NextUpCard extends StatelessWidget {
 }
 
 class _OwedTile extends StatelessWidget {
-  const _OwedTile({required this.total, this.onTap});
-  final int total;
+  const _OwedTile({required this.owed, required this.youOwe, this.onTap});
+  final int owed;
+  final int youOwe;
   final VoidCallback? onTap;
 
   @override
@@ -580,15 +581,25 @@ class _OwedTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text('Owed to you', maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, 750, p.mint)),
+            Text(
+              owed > 0 ? 'Owed to you' : 'You owe',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ts(12, 750, owed > 0 ? p.mint : p.amber),
+            ),
             const SizedBox(height: 4),
             FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Text(rupees(total), style: ts(15, 700, p.text, tabular: true)),
+              child: Text(rupees(owed > 0 ? owed : youOwe), style: ts(15, 700, p.text, tabular: true)),
             ),
             const SizedBox(height: 2),
-            Text('See who ›', style: ts(14, 600, p.textDim)),
+            Text(
+              owed > 0 && youOwe > 0 ? 'You owe ${rupees(youOwe)}' : 'See who ›',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ts(14, 600, p.textDim),
+            ),
           ],
         ),
       ),

@@ -37,6 +37,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        Island.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hisaab/native")
         channel = ch
         ch.setMethodCallHandler { call, result ->
@@ -174,6 +175,8 @@ class MainActivity : FlutterFragmentActivity() {
     private fun actionOf(intent: Intent?): String? {
         val data = intent?.data ?: return null
         if (data.scheme != "hisaab") return null
-        return data.host
+        // hisaab://add -> "add"; hisaab://entry/GID (a tapped Live Update) -> "entry:GID"
+        val path = data.path?.trim('/').orEmpty()
+        return if (path.isEmpty()) data.host else "${data.host}:$path"
     }
 }

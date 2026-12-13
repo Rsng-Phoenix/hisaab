@@ -18,7 +18,8 @@ const bobIn =
 const boiSpend =
     'Rs.700.00 debited A/cXX2222 and credited to CITY GIFT CENTRE via UPI Ref No 612340000003 on 14Dec26. '
     'Call 18001031906, if not done by you. -BOI';
-const boiIn = 'BOI - Rs 25,000.00 Credited in your Ac XX2222 on 30-11-2026 By NEFTINWARD IN00000000000001/ACME PVT .Avl Bal 25614.66';
+const boiIn =
+    'BOI - Rs 25,000.00 Credited in your Ac XX2222 on 30-11-2026 By NEFTINWARD IN00000000000001/ACME PVT .Avl Bal 25614.66';
 const toMyIcici =
     'Rs.5000.00 Dr. from A/C XXXXXX1111 and Cr. to myname-1@okicici. Ref:612340000004. '
     'AvlBal:Rs10466.34(2026:12:07 02:38:34). Not you? Call 18005700/5000-BOB';
@@ -71,9 +72,9 @@ void main() {
       expect(readBankSms(boiIn).txn!.balance, 2561466);
       expect(readBankSms(boiSpend).txn!.balance, isNull);
       expect(
-        readBankSms('BOI - Rs.2500.00 Credited to your Ac XX2222 on 05-12-26 by UPI ref No.612345678901Avl Bal 3000.00')
-            .txn!
-            .balance,
+        readBankSms(
+          'BOI - Rs.2500.00 Credited to your Ac XX2222 on 05-12-26 by UPI ref No.612345678901Avl Bal 3000.00',
+        ).txn!.balance,
         300000,
       );
     });
@@ -191,6 +192,20 @@ void main() {
       final out = await s.takeSms('JM-BOBSMS-S', bobIn, now);
       expect(out.kind, SmsOutcomeKind.added);
       expect(out.payback?.name, 'Meena');
+    });
+
+    test('mark a payment for Ravi once: the next one to the same UPI ID asks about Ravi', () async {
+      String toRavi(String ref, int rs) =>
+          'Rs.$rs.00 Dr. from A/C XXXXXX1111 and Cr. to ravi.k@okaxis. Ref:$ref. AvlBal:Rs900.00(x). Not you? Call 1800-BOB';
+      final first = await s.takeSms('JD-BOBSMS-S', toRavi('111111111111', 300), now);
+      expect(first.person, isNull);
+      await s.payFor(first.entry!, {'Ravi': 30000});
+      final next = await s.takeSms('JD-BOBSMS-S', toRavi('222222222222', 120), now);
+      expect(next.person?.name, 'Ravi');
+      // "Yes, for Ravi" on the popup does this:
+      await s.payFor(next.entry!, {'Ravi': next.entry!.paise});
+      expect(s.oweNamed('Ravi')!.paise, 42000);
+      expect(spentThisMonth(), 0);
     });
 
     test('money sent to your own UPI ID is a move between accounts, not spending', () async {

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import '../data/store.dart';
 import '../state/app_state.dart';
 import '../state/sms_intake.dart';
+import 'island.dart';
 import 'sms_notify.dart';
 
 /// Dart end of SmsBridge.kt (channel "hisaab/sms"). Every bank SMS ends up in [AppState.takeSms].
@@ -37,7 +38,7 @@ class SmsService {
       m['body'] as String,
       DateTime.fromMillisecondsSinceEpoch((m['at'] as num).toInt()),
     );
-    await SmsNotify.show(out);
+    await SmsNotify.show(out, island: state.islandPrefs);
   }
 
   /// Hisaab closed: runs inside the screenless engine SmsBridge.kt starts for a bank SMS.

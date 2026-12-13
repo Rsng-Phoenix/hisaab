@@ -8,6 +8,7 @@ import 'ui/lock_gate.dart';
 import 'ui/onboarding/onboarding_screen.dart';
 import 'ui/shell.dart';
 import 'ui/widgets/effects.dart';
+import 'ui/widgets/theme_reveal.dart';
 
 class HisaabApp extends StatelessWidget {
   const HisaabApp({super.key, required this.state});
@@ -28,10 +29,12 @@ class HisaabApp extends StatelessWidget {
             darkTheme: buildTheme(Brightness.dark, state.look),
             themeMode: state.themeMode,
             // Switching theme or mode fades every colour across instead of snapping.
-            themeAnimationDuration: state.look.motion == MotionLevel.off ? Duration.zero : const Duration(milliseconds: 450),
+            themeAnimationDuration: state.look.motion == MotionLevel.off || ThemeReveal.running
+                ? Duration.zero
+                : const Duration(milliseconds: 450),
             themeAnimationCurve: Curves.easeOutCubic,
             // App lock covers every screen (sheets and pages included).
-            builder: (context, child) => LockGate(child: child ?? const SizedBox.shrink()),
+            builder: (context, child) => ThemeReveal(child: LockGate(child: child ?? const SizedBox.shrink())),
             home: AnimatedSwitcher(
               duration: const Duration(milliseconds: 500),
               switchInCurve: Curves.easeOutCubic,

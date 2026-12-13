@@ -11,10 +11,12 @@ import '../data/store.dart';
 import '../state/app_state.dart';
 import '../state/owes.dart';
 import '../state/sms_intake.dart';
+import 'island.dart';
 
 /// The small popup after a bank SMS: "₹250 spent · Juice Center / ₹750 left today". Tapping it opens
 /// the entry ("What for?"). Buttons on money out: For someone · Set aside · Not mine. On money in:
-/// From someone · Not mine, or, when it is exactly what one person owes, "Nisha paying back?".
+/// From someone · Not mine, or, from someone who owes you, "Ravi paying back?". Money out to someone
+/// you paid for before asks "For Ravi?".
 class SmsNotify {
   static final _plugin = FlutterLocalNotificationsPlugin();
 
@@ -27,6 +29,7 @@ class SmsNotify {
   static const reviewPayload = 'sms-review';
   static const _notMine = 'notmine';
   static const _payback = 'payback';
+  static const _forPerson = 'forperson';
   static const _income = 'income';
 
   /// Buttons that open a small sheet in the app: action id -> what the app is asked to do.
@@ -71,34 +74,59 @@ class SmsNotify {
     return '${open ?? 'entry'}:$gid';
   }
 
-  static AndroidNotificationDetails _details({required Color color, List<AndroidNotificationAction>? actions}) =>
-      AndroidNotificationDetails(
-        'hisaab_sms',
-        'Bank SMS payments',
-        channelDescription: 'A quick note when a bank SMS adds a payment to Hisaab',
-        importance: Importance.high,
-        priority: Priority.high,
-        icon: 'ic_launcher_monochrome',
-        color: color,
-        category: AndroidNotificationCategory.status,
-        actions: actions,
-      );
+  /// [bar]: (used, of) draws today's budget as a bar under the text. [more]: the expanded text.
+  static AndroidNotificationDetails _details({
+    required Color color,
+    List<AndroidNotificationAction>? actions,
+    (int used, int of)? bar,
+    String? more,
+    String? sub,
+  }) => AndroidNotificationDetails(
+    'hisaab_sms',
+    'Bank SMS payments',
+    channelDescription: 'A quick note when a bank SMS adds a payment to Hisaab',
+    importance: Importance.high,
+    priority: Priority.high,
+    icon: 'ic_launcher_monochrome',
+    color: color,
+    category: AndroidNotificationCategory.status,
+    actions: actions,
+    showProgress: bar != null,
+    maxProgress: bar?.$2 ?? 0,
+    progress: bar == null ? 0 : bar.$1.clamp(0, bar.$2),
+    styleInformation: more == null ? null : BigTextStyleInformation(more),
+    subText: sub,
+  );
+
+  /// First name only, so a button label fits.
+  static String _short(String name) => name.trim().split(RegExp(r'\s+')).first;
 
   /// Shows what one SMS did. Duplicates and non-payments show nothing.
-  static Future<void> show(SmsOutcome o) async {
+  static Future<void> show(SmsOutcome o, {IslandPrefs island = const IslandPrefs()}) async {
     final String title, body;
     var color = _mint;
     List<AndroidNotificationAction>? actions;
     String? payload;
+    (int, int)? bar;
+    String? more;
     switch (o.kind) {
       case SmsOutcomeKind.added:
         final left = o.todayLeft;
         final payer = o.payback;
+        final person = o.person;
         title = payer != null
             ? '${rupees(o.paise)} received · ${payer.name} paying back?'
+            : person != null
+            ? '${rupees(o.paise)} to ${person.name} · for them?'
             : '${rupees(o.paise)} ${o.debit ? 'spent' : 'received'} · ${o.title}';
         if (payer != null) {
-          body = '${payer.name} owes you ${rupees(payer.paise)}. If yes, it is not counted as income.';
+          body = payer.paise > 0
+              ? '${payer.name} owes you ${rupees(payer.paise)}. If yes, it is not counted as income.'
+              : 'If yes, it is kept as ${payer.name}\'s money, not your income.';
+        } else if (person != null) {
+          body = person.theirs > 0
+              ? 'Yes takes it from what you hold for ${person.name}, not your budget.'
+              : 'Yes puts it on Owes me: ${person.name} pays you back.';
         } else if (left == null) {
           body = 'Added to Hisaab from ${bankLabel(o.sender)}';
         } else if (left < 0) {
@@ -107,8 +135,21 @@ class SmsNotify {
         } else {
           body = '${rupees(left)} left today';
         }
-        payload = '$_entryPrefix${o.entry!.gid}${payer == null ? '' : '|${payer.id}'}';
-        actions = payer != null
+        final budget = o.todayBudget;
+        if (o.debit && left != null && budget != null && budget > 0) {
+          final used = budget - left;
+          bar = (used, budget);
+          more = '$body\n${rupees(used < 0 ? 0 : used)} of ${rupees(budget)} used today';
+        }
+        final who = payer ?? person;
+        payload = '$_entryPrefix${o.entry!.gid}${who == null ? '' : '|${who.id}'}';
+        actions = person != null
+            ? [
+                AndroidNotificationAction(_forPerson, 'Yes, for ${_short(person.name)}'),
+                const AndroidNotificationAction('others', 'Split', showsUserInterface: true),
+                const AndroidNotificationAction(_income, 'Mine'),
+              ]
+            : payer != null
             ? const [
                 AndroidNotificationAction(_payback, 'Yes, paid back'),
                 AndroidNotificationAction('from', 'Someone else', showsUserInterface: true),
@@ -140,10 +181,26 @@ class SmsNotify {
         id: o.notifyId,
         title: title,
         body: body,
-        notificationDetails: NotificationDetails(android: _details(color: color, actions: actions)),
+        notificationDetails: NotificationDetails(
+          android: _details(color: color, actions: actions, bar: bar, more: more, sub: bankLabel(o.sender)),
+        ),
         payload: payload,
       );
     } catch (_) {} // a popup must never break saving
+    if (island.on && o.kind == SmsOutcomeKind.added) {
+      final left = o.todayLeft;
+      final budget = o.todayBudget;
+      await NativeIsland.show(
+        id: o.notifyId ^ 0x2000000,
+        title: '${rupees(o.paise)} · ${o.title}',
+        text: body,
+        chip: left == null || !o.debit ? '${o.debit ? '−' : '+'}${rupeesShort(o.paise)}' : rupeesShort(left),
+        used: budget == null || budget <= 0 || left == null ? 0 : (budget - left) / budget,
+        over: left != null && left < 0,
+        seconds: island.seconds,
+        gid: o.entry?.gid,
+      );
+    }
   }
 
   /// Settings > Bank SMS > Preview: the popup as it would look for a payment of [paise] right now.
@@ -159,9 +216,7 @@ class SmsNotify {
             : left < 0
             ? 'Preview: ${rupees(-left)} over today\'s budget'
             : 'Preview: ${rupees(left)} left today',
-        notificationDetails: NotificationDetails(
-          android: _details(color: left != null && left < 0 ? _coral : _mint),
-        ),
+        notificationDetails: NotificationDetails(android: _details(color: left != null && left < 0 ? _coral : _mint)),
       );
       return true;
     } catch (_) {
@@ -179,7 +234,8 @@ const smsReloadPort = 'hisaab.reload';
 Future<void> smsNotificationAction(NotificationResponse r) async {
   final payload = r.payload ?? '';
   final id = r.actionId;
-  if ((id != SmsNotify._notMine && id != SmsNotify._payback) || !payload.startsWith(SmsNotify._entryPrefix)) return;
+  const handled = {SmsNotify._notMine, SmsNotify._payback, SmsNotify._forPerson};
+  if (!handled.contains(id) || !payload.startsWith(SmsNotify._entryPrefix)) return;
   final parts = payload.substring(SmsNotify._entryPrefix.length).split('|');
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -190,7 +246,13 @@ Future<void> smsNotificationAction(NotificationResponse r) async {
     } else if (parts.length > 1) {
       final e = state.byGid(parts.first);
       final who = state.owes.where((o) => o.id == parts[1]).firstOrNull;
-      if (e != null && who != null && !e.voided) await state.takeFrom(e, who.name, e.paise, OweIn.back);
+      if (e != null && who != null && !e.voided) {
+        if (id == SmsNotify._forPerson) {
+          await state.payFor(e, {who.name: e.paise});
+        } else {
+          await state.takeFrom(e, who.name, e.paise, OweIn.back);
+        }
+      }
     }
     IsolateNameServer.lookupPortByName(smsReloadPort)?.send('reload');
   } catch (_) {}
