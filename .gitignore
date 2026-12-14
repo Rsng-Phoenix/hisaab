@@ -48,3 +48,6 @@ app.*.map.json
 /test/goldens/
 /release/
 /test/failures/
+
+# private notes, kept out of the repo
+/docs/
