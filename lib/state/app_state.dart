@@ -308,6 +308,32 @@ class AppState extends ChangeNotifier {
     ]);
   }
 
+  static const notTrackedSpentTitle = 'Spent, not tracked';
+  static const notTrackedInTitle = 'Money in, not tracked';
+
+  /// The gap between this month's "Left to spend" and what you really have left:
+  /// above 0 = spending the app missed, below 0 = money in it missed.
+  int leftGap(int real) => picture(currentPeriod).left - real;
+
+  /// Makes this month's "Left to spend" equal [real] by adding one entry for the gap, dated now.
+  /// It shows in Activity like any entry, so it can be checked or undone (void it).
+  Future<Entry?> setLeftTo(int real) async {
+    final gap = leftGap(real);
+    if (gap == 0) return null;
+    return add(
+      Entry(
+        gid: newGid(),
+        kind: gap > 0 ? EntryKind.spent : EntryKind.received,
+        paise: gap.abs(),
+        title: gap > 0 ? notTrackedSpentTitle : notTrackedInTitle,
+        category: notTrackedCategory,
+        method: 'Bank',
+        at: now(),
+        createdAt: now(),
+      ),
+    );
+  }
+
   static const monthlyIncomeLabel = 'Monthly income';
   static const plannedSavingLabel = 'Planned, not moved yet';
 

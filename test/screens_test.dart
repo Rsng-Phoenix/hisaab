@@ -263,6 +263,18 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/02_home_dark.png'));
   });
 
+  testWidgets('set what is really left', (t) async {
+    phone(t);
+    await t.pumpWidget(HisaabApp(state: await _seeded()));
+    await _settle(t);
+    await t.tap(find.text('Left to spend'));
+    await _settle(t);
+    await t.enterText(find.byType(TextField).last, '3400');
+    await _settle(t);
+    expect(find.textContaining("spent that wasn't tracked"), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/42_set_left.png'));
+  });
+
   testWidgets('home light', (t) async {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded(theme: 'light')));

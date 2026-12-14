@@ -40,6 +40,7 @@ const categories = <Category>[
   Category('Investment', Icons.show_chart_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
   Category('Emergency fund', Icons.shield_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.moved}),
   Category('Carried over', Icons.redo_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received, EntryKind.spent}),
+  Category(notTrackedCategory, Icons.tune_rounded, Color(0xFF9AA4B2), kinds: {EntryKind.spent, EntryKind.received}),
   Category('Goal', Icons.flag_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved}),
   Category(depositCategory, Icons.key_rounded, Color(0xFFA594FF), kinds: {EntryKind.moved, EntryKind.spent}),
   Category('Deposit back', Icons.assignment_return_rounded, Color(0xFF3BE3A6), kinds: {EntryKind.received}),
@@ -49,6 +50,9 @@ const categories = <Category>[
 
 /// Money paid as a deposit (room, purifier). It comes back later, so it is neither spending nor savings.
 const depositCategory = 'Deposit';
+
+/// The gap between what the app counted and what you really have (Home > Left to spend > set it).
+const notTrackedCategory = 'Not tracked';
 
 /// Balances brought in from before Hisaab (PhonePe, old loans). They never count as this period's money.
 const openingCategory = 'Opening balance';

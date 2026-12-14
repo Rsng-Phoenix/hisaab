@@ -236,15 +236,32 @@ class _HeroCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(over ? 'Over by' : 'Left to spend', style: ts(13, 650, over ? p.coral : p.textDim)),
-                    const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: CountUpMoney(
-                        pic.left.abs(),
-                        ms: 1100,
-                        style: ts(40, 800, over ? p.coral : p.text, tabular: true, spacing: -1.2, height: 1.1),
+                    // Tap to set it to what you really have (adds one "Not tracked" entry for the gap).
+                    Pressable(
+                      scale: .98,
+                      onTap: () => showAppSheet<void>(context, _SetLeftSheet(left: pic.left)),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(over ? 'Over by' : 'Left to spend', style: ts(13, 650, over ? p.coral : p.textDim)),
+                              const SizedBox(width: 6),
+                              Icon(Icons.edit_rounded, size: 14, color: p.textFaint),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: CountUpMoney(
+                              pic.left.abs(),
+                              ms: 1100,
+                              style: ts(40, 800, over ? p.coral : p.text, tabular: true, spacing: -1.2, height: 1.1),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 4),
@@ -336,6 +353,76 @@ class _Stat extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "What do you really have left?": types the real amount, shows the gap, adds one entry for it.
+class _SetLeftSheet extends StatefulWidget {
+  const _SetLeftSheet({required this.left});
+  final int left;
+
+  @override
+  State<_SetLeftSheet> createState() => _SetLeftSheetState();
+}
+
+class _SetLeftSheetState extends State<_SetLeftSheet> {
+  final _amount = TextEditingController();
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.read(context);
+    final p = context.pal;
+    final typed = _amount.text.trim().isNotEmpty;
+    final gap = typed ? s.leftGap(parsePaise(_amount.text)) : 0;
+    return SheetScaffold(
+      title: 'What do you really have left?',
+      action: PrimaryButton(
+        label: 'Confirm',
+        onTap: !typed || gap == 0
+            ? null
+            : () async {
+                await s.setLeftTo(parsePaise(_amount.text));
+                if (context.mounted) Navigator.pop(context);
+              },
+      ),
+      children: [
+        Text.rich(
+          TextSpan(
+            style: ts(14, 550, p.textDim),
+            children: [
+              const TextSpan(text: 'The app counts '),
+              TextSpan(text: rupees(widget.left), style: ts(14, 750, p.text, tabular: true)),
+              const TextSpan(text: ' left this month.'),
+            ],
+          ),
+        ),
+        const FieldLabel('You really have'),
+        MoneyField(controller: _amount, big: true, onChanged: (_) => setState(() {})),
+        const SizedBox(height: 12),
+        Text(
+          !typed
+              ? 'Type what is really left of this month\'s money.'
+              : gap == 0
+              ? 'Same as the app. Nothing to change.'
+              : gap > 0
+              ? '${rupees(gap)} spent that wasn\'t tracked will be added today.'
+              : '${rupees(-gap)} money in that wasn\'t tracked will be added today.',
+          style: ts(13.5, 650, typed && gap != 0 ? p.text : p.textDim),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          'It shows in Activity as "$notTrackedCategory"; void it there to undo. '
+          'Bank balances are set apart, in Settings > Bank accounts.',
+          style: ts(12, 500, p.textFaint),
+        ),
+      ],
     );
   }
 }
