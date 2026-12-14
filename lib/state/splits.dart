@@ -71,6 +71,81 @@ class PersonBalance {
   bool get settled => owesYou == 0 && youOwe == 0;
 }
 
+/// A group's history from an import file ("split" section), read but not applied yet. Names are as
+/// the split app shows them; "You" is you.
+class SplitImport {
+  SplitImport(Map<String, dynamic> raw)
+    : group = Map<String, dynamic>.from(raw['group'] as Map),
+      bills = [for (final x in (raw['bills'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)],
+      pays = [for (final x in (raw['pays'] as List? ?? const [])) Map<String, dynamic>.from(x as Map)];
+
+  final Map<String, dynamic> group;
+  final List<Map<String, dynamic>> bills, pays;
+
+  static const you = 'You';
+
+  String get name => group['name'] as String;
+
+  /// Everyone in the file except you, in the group's order.
+  List<String> get names {
+    final out = <String>{...(group['members'] as List).cast<String>()};
+    for (final b in bills) {
+      out
+        ..add(b['payer'] as String)
+        ..addAll((b['shares'] as Map).keys.cast<String>());
+    }
+    for (final p in pays) {
+      out
+        ..add(p['frm'] as String)
+        ..add(p['to'] as String);
+    }
+    return out.where((n) => n != you).toList();
+  }
+
+  /// The file's items as bills and payments, with each name turned into a person id by [id].
+  (List<Bill>, List<Pay>) build(String Function(String name) id, DateTime now) {
+    String who(String n) => n == you ? me : id(n);
+    DateTime at(Object? v) => v is String ? (DateTime.tryParse(v) ?? now) : now;
+    final g = group['id'] as String;
+    return (
+      [
+        for (final b in bills)
+          Bill(
+            id: b['id'] as String,
+            group: g,
+            at: at(b['at']),
+            title: b['title'] as String,
+            paise: b['paise'] as int,
+            payer: who(b['payer'] as String),
+            shares: {for (final e in (b['shares'] as Map).entries) who(e.key as String): e.value as int},
+            deleted: b['deleted'] == true,
+            note: (b['note'] as String?) ?? '',
+          ),
+      ],
+      [
+        for (final p in pays)
+          Pay(
+            id: p['id'] as String,
+            group: g,
+            at: at(p['at']),
+            from: who(p['frm'] as String),
+            to: who(p['to'] as String),
+            paise: p['paise'] as int,
+            via: PayVia.values.firstWhere((v) => v.name == p['via'], orElse: () => PayVia.marked),
+            note: (p['note'] as String?) ?? '',
+          ),
+      ],
+    );
+  }
+
+  /// What each person owes you (> 0) or you owe them (< 0) in this group once imported.
+  Map<String, int> withYou() {
+    final (b, p) = build((n) => n, DateTime(2000));
+    final bal = Balances(b, p);
+    return {for (final n in names) n: bal.of(n, me)};
+  }
+}
+
 /// The split book: people, groups, bills and payments, kept as one setting. Your ledger entries
 /// carry the part that was not yours ([Entry.others]), so a shared bill counts only your share and
 /// a payback is not income.
@@ -564,6 +639,96 @@ extension Splits on AppState {
       changed++;
     }
     return changed;
+  }
+
+  // ---------------------------------------------------------------- a group's history from a file
+
+  /// Who [name] most likely is among your people: same name, same first name, or a first name one
+  /// letter apart ("Vikas" / "Vikash"), when only one person fits.
+  Person? guessPerson(String name) {
+    final exact = personNamed(name);
+    if (exact != null) return exact;
+    String first(String n) => n.trim().split(RegExp(r'\s+')).first.toLowerCase();
+    final f = first(name);
+    final hits = book.people.where((p) => _oneApart(first(p.name), f)).toList();
+    return hits.length == 1 ? hits.single : null;
+  }
+
+  static bool _oneApart(String a, String b) {
+    if (a == b) return true;
+    if ((a.length - b.length).abs() > 1) return false;
+    var i = 0, j = 0, edits = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] == b[j]) {
+        i++;
+        j++;
+        continue;
+      }
+      if (++edits > 1) return false;
+      if (a.length > b.length) {
+        i++;
+      } else if (b.length > a.length) {
+        j++;
+      } else {
+        i++;
+        j++;
+      }
+    }
+    return edits + (a.length - i) + (b.length - j) <= 1;
+  }
+
+  /// Adds [x] as a group. [ids]: file name -> one of your people's ids, or null for a new person.
+  /// Only adds: bills and payments already in the book (same id) are skipped. When someone already
+  /// had the exact same amount with you outside any group (noted by hand or from a screenshot), that
+  /// was this group's money: it is moved into the group so it is not counted twice. Returns a summary.
+  Future<String> importSplit(SplitImport x, Map<String, String?> ids) async {
+    final resolved = <String, String>{};
+    for (final n in x.names) {
+      resolved[n] = ids[n] ?? (await ensurePerson(n)).id;
+    }
+    final gid = x.group['id'] as String;
+    // What each person has with you outside this group (the group may already be partly imported).
+    final inGroup = balances(group: gid);
+    final outsideBefore = {
+      for (final id in resolved.values) id: balanceWith(id).owesYou - balanceWith(id).youOwe - inGroup.of(id, me),
+    };
+    final cur = book;
+    final (bills, pays) = x.build((n) => resolved[n]!, now());
+    final haveB = {for (final b in cur.bills) b.id}, haveP = {for (final p in cur.pays) p.id};
+    final newB = bills.where((b) => !haveB.contains(b.id)).toList();
+    final newP = pays.where((p) => !haveP.contains(p.id)).toList();
+    final group = groupById(gid) ?? Group(id: gid, name: x.name, members: [me, ...resolved.values], at: now());
+    // Bills you paid in the split app came out of your own money: paid back, they return to your month.
+    final counted = [for (final b in newB) b.payer == me ? b.copyWith(counted: true) : b];
+    await _save(
+      cur.copyWith(
+        groups: [...cur.groups.where((g) => g.id != gid), group],
+        bills: [...cur.bills, ...counted],
+        pays: [...cur.pays, ...newP],
+      ),
+    );
+    final g = balances(group: gid);
+    final moved = <String>[], apart = <String>[];
+    for (final e in resolved.entries) {
+      final outside = outsideBefore[e.value]!;
+      if (outside == 0) continue;
+      if (outside == g.of(e.value, me)) {
+        final title = 'Moved into ${x.name}';
+        await saveBill(
+          outside > 0
+              ? Bill(id: newGid(), at: now(), title: title, paise: outside, payer: e.value, shares: {me: outside})
+              : Bill(id: newGid(), at: now(), title: title, paise: -outside, payer: me, shares: {e.value: -outside}),
+        );
+        moved.add(e.key);
+      } else {
+        apart.add(e.key);
+      }
+    }
+    return [
+      'Added ${newB.length} bills and ${newP.length} payments to ${x.name}',
+      if (moved.isNotEmpty) '${moved.join(', ')}: same amount as before, now inside the group',
+      if (apart.isNotEmpty) '${apart.join(', ')}: amounts outside the group kept as they were',
+    ].join('. ');
   }
 
   // ---------------------------------------------------------------- moving the old Owes me list in

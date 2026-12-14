@@ -189,6 +189,39 @@ void main() {
       expect(s.freeAfterEverything, 3502600 - 3200000 - 871200 - s.earmarked);
     });
 
+    test('a group from a file: names matched, same outside amount moved in, nothing twice', () async {
+      // Already on the list before (e.g. from a screenshot): Vikash owes ₹300, you owe Meena ₹50.
+      await s.setBalance((await s.ensurePerson('Vikash')).id, owesYou: 30000, youOwe: 0);
+      await s.setBalance((await s.ensurePerson('Meena')).id, owesYou: 0, youOwe: 5000);
+      final file = SplitImport({
+        'group': {'id': 'flat-1', 'name': 'Flat', 'members': ['Vikas', 'Meena', 'Kiran']},
+        'bills': [
+          {'id': 'b1', 'at': '2026-11-02T12:00:00', 'title': 'Groceries', 'paise': 90000, 'payer': 'You',
+           'shares': {'You': 30000, 'Vikas': 30000, 'Kiran': 30000}},
+          {'id': 'b2', 'at': '2026-11-03T12:00:00', 'title': 'Gas', 'paise': 10000, 'payer': 'Meena',
+           'shares': {'You': 5000, 'Meena': 5000}},
+          {'id': 'b3', 'at': '2026-11-04T12:00:00', 'title': 'Oops', 'paise': 1000, 'payer': 'You',
+           'shares': {'Kiran': 1000}, 'deleted': true},
+        ],
+        'pays': [
+          {'id': 'p1', 'at': '2026-11-05T12:00:00', 'frm': 'Kiran', 'to': 'You', 'paise': 10000, 'via': 'cash'},
+        ],
+      });
+      expect(file.names, ['Vikas', 'Meena', 'Kiran']);
+      expect(s.guessPerson('Vikas')?.name, 'Vikash', reason: 'one letter apart');
+      expect(s.guessPerson('Kiran'), isNull);
+      expect(file.withYou(), {'Vikas': 30000, 'Meena': -5000, 'Kiran': 20000});
+      final ids = {for (final n in file.names) n: s.guessPerson(n)?.id};
+      final msg = await s.importSplit(file, ids);
+      expect(msg, contains('Vikas, Meena: same amount as before'));
+      expect((bal('Vikash').owesYou, bal('Meena').youOwe, bal('Kiran').owesYou), (30000, 5000, 20000));
+      expect(s.balances(group: 'flat-1').of(bal('Vikash').id, me), 30000);
+      expect(bal('Vikash').counted, 30000, reason: 'you paid it: paid back, it returns to your month');
+
+      await s.importSplit(file, ids);
+      expect((bal('Vikash').owesYou, bal('Kiran').owesYou), (30000, 20000), reason: 'same file again adds nothing');
+    });
+
     test('Paid back on a person, then Undo', () async {
       final ravi = await s.ensurePerson('Ravi');
       await s.setBalance(ravi.id, owesYou: 80000, youOwe: 0);

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../data/money.dart';
 import '../../services/importer.dart';
 import '../../state/app_state.dart';
+import '../../state/splits.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
@@ -105,6 +106,26 @@ class _ImportSheet extends StatefulWidget {
 class _ImportSheetState extends State<_ImportSheet> {
   bool _busy = false;
 
+  /// Split section: name in the file -> your person's id (null = add as new).
+  late final Map<String, String?> _names = {
+    for (final n in widget.file.split?.names ?? const <String>[]) n: AppScope.read(context).guessPerson(n)?.id,
+  };
+
+  Future<void> _pickPerson(String name) async {
+    final s = AppScope.read(context);
+    final picked = await showAppSheet<String>(
+      context,
+      SheetScaffold(
+        title: '$name is…',
+        children: [
+          for (final x in s.people) ListTile(title: Text(x.name), onTap: () => Navigator.pop(context, x.id)),
+          ListTile(title: Text('Someone new: $name'), onTap: () => Navigator.pop(context, '')),
+        ],
+      ),
+    );
+    if (picked != null) setState(() => _names[name] = picked.isEmpty ? null : picked);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = context.pal;
@@ -133,7 +154,7 @@ class _ImportSheetState extends State<_ImportSheet> {
             : () async {
                 setState(() => _busy = true);
                 Haptics.mediumImpact();
-                final msg = await Importer.apply(s, f);
+                final msg = await Importer.apply(s, f, names: _names);
                 if (context.mounted) {
                   Navigator.pop(context);
                   toast(context, msg);
@@ -153,6 +174,35 @@ class _ImportSheetState extends State<_ImportSheet> {
           if (pr?['monthlyPaise'] != null) row('Monthly in hand', rupees(pr!['monthlyPaise'] as int)),
           if (pl?['salary'] != null) row('Salary breakdown', '${(pl!['salary'] as List).length} lines'),
           if (pl?['startBalance'] != null) row('Money you have now', rupees(pl!['startBalance'] as int), c: p.mint),
+        ],
+        if (f.split case final sp?) ...[
+          FieldLabel('Split group · ${sp.name}'),
+          row('Bills', '${sp.bills.where((b) => b['deleted'] != true).length}'),
+          row('Payments between people', '${sp.pays.length}'),
+          const FieldLabel('Who is who (tap to change)'),
+          for (final n in sp.names)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Expanded(child: Text(n, style: ts(13.5, 600, p.text))),
+                  PillChip(
+                    dense: true,
+                    dropdown: true,
+                    selected: _names[n] != null,
+                    label: _names[n] == null ? 'New person' : s.nameOf(_names[n]!),
+                    onTap: () => _pickPerson(n),
+                  ),
+                ],
+              ),
+            ),
+          const FieldLabel('With you, in this group'),
+          for (final e in sp.withYou().entries.where((e) => e.value != 0))
+            row(
+              e.value > 0 ? '${e.key} owes you' : 'You owe ${e.key}',
+              rupees(e.value.abs()),
+              c: e.value > 0 ? p.mint : p.amber,
+            ),
         ],
         if (f.plans.isNotEmpty) ...[
           const FieldLabel('Bills, subscriptions & deposits'),

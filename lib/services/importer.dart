@@ -8,11 +8,13 @@ import '../data/models.dart';
 import '../data/plan_models.dart';
 import '../data/store.dart';
 import '../state/app_state.dart';
+import '../state/splits.dart';
 
 /// Hisaab import files (JSON). Only ever ADDS: bills and entries that already exist (same id) are
 /// skipped, nothing is overwritten or deleted. Settings in the file (salary day, salary breakdown,
 /// starting money) replace the current ones. Files made before v1.15.0 may still carry people,
-/// groups and deals; splitting was removed, so those sections are ignored.
+/// groups and deals in the old format; those are ignored. A "split" section (one group's bills and
+/// payments, from 14 Dec 2026) goes to the Split tab.
 ///
 /// Files are picked up from the app's own folder on the phone:
 ///   /sdcard/Android/data/com.blackwolf.hisaab/files/import/*.json
@@ -28,6 +30,9 @@ class ImportFile {
   List<Map<String, dynamic>> get plans => _list('plans');
   Map<String, dynamic>? get profile => data['profile'] as Map<String, dynamic>?;
   Map<String, dynamic>? get plan => data['plan'] as Map<String, dynamic>?;
+
+  /// A split group's history (bills and payments), if the file has one.
+  SplitImport? get split => data['split'] is Map ? SplitImport(Map<String, dynamic>.from(data['split'] as Map)) : null;
 }
 
 class Importer {
@@ -60,7 +65,8 @@ class Importer {
   static DateTime _at(Object? v, DateTime fallback) => v is String ? (DateTime.tryParse(v) ?? fallback) : fallback;
 
   /// Applies the file and returns a short summary. Safe to run twice (duplicates are skipped).
-  static Future<String> apply(AppState s, ImportFile f) async {
+  /// [names]: for a split section, each name in the file -> one of your people's ids (null = new).
+  static Future<String> apply(AppState s, ImportFile f, {Map<String, String?> names = const {}}) async {
     final now = s.now();
     var entries = 0;
 
@@ -127,10 +133,13 @@ class Importer {
       );
       entries++;
     }
+    final sp = f.split;
+    final splitMsg = sp == null ? null : await s.importSplit(sp, names);
     try {
       await f.file.rename('${f.file.path}.imported');
     } catch (_) {}
     final parts = [if (entries > 0) '$entries entries', if (plans > 0) '$plans bills & deposits'];
+    if (splitMsg != null) return parts.isEmpty ? splitMsg : 'Added ${parts.join(', ')}. $splitMsg';
     return parts.isEmpty ? 'Settings updated' : 'Added ${parts.join(', ')}';
   }
 }
