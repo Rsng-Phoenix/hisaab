@@ -218,6 +218,22 @@ class AppState extends ChangeNotifier {
     ];
   }
 
+  /// Bills & set-asides for a period, split in two: what was already paid from this period's money
+  /// (rent paid on the 10th) and what is still being put aside for later bills. Adds up to
+  /// [MonthPicture.committed].
+  ({int paid, int aside, int asideCount}) commitmentsSplit(Period p) {
+    var paid = 0, aside = 0, count = 0;
+    for (final x in _commitments(p)) {
+      final done = x.paidHere.clamp(0, x.paise);
+      paid += done;
+      if (x.paise > done) {
+        aside += x.paise - done;
+        count++;
+      }
+    }
+    return (paid: paid, aside: aside, asideCount: count);
+  }
+
   /// Full plan picture for a period: income, bills & set-asides, savings, free to spend, today.
   ///
   /// One pass sorts every entry into its day; the month totals are the sum of those days,

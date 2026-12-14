@@ -26,7 +26,7 @@ class UpcomingTab extends StatelessWidget {
     final p = context.pal;
     final items = s.activePayments..sort((a, b) => a.nextDue.compareTo(b.nextDue));
     final period = s.currentPeriod;
-    final committed = s.picture(period).committed;
+    final split = s.commitmentsSplit(period);
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 130),
@@ -39,21 +39,23 @@ class UpcomingTab extends StatelessWidget {
             child: Panel(
               child: Row(
                 children: [
-                  IconBubble(icon: Icons.event_repeat_rounded, color: p.amber, size: 48),
-                  const SizedBox(width: 14),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Set aside this month', style: ts(13, 650, p.textDim)),
-                        CountUpMoney(committed, style: ts(24, 800, p.text, tabular: true)),
-                        Text(
-                          items.isEmpty
-                              ? 'Add bills and things you pay every few months'
-                              : 'for ${items.length} upcoming ${items.length == 1 ? 'payment' : 'payments'}',
-                          style: ts(12.5, 600, p.textDim),
-                        ),
-                      ],
+                    child: _Half(
+                      label: 'Paid this month',
+                      paise: split.paid,
+                      sub: split.paid > 0 ? 'from this month\'s money' : 'nothing yet',
+                      color: p.mint,
+                    ),
+                  ),
+                  Container(width: 1, height: 54, color: p.line, margin: const EdgeInsets.symmetric(horizontal: 14)),
+                  Expanded(
+                    child: _Half(
+                      label: 'Setting aside',
+                      paise: split.aside,
+                      sub: items.isEmpty
+                          ? 'add bills you pay later'
+                          : 'for ${split.asideCount} later ${split.asideCount == 1 ? 'bill' : 'bills'}',
+                      color: p.amber,
                     ),
                   ),
                   Icon(Icons.chevron_right_rounded, color: p.textFaint),
@@ -105,6 +107,27 @@ class UpcomingTab extends StatelessWidget {
             onTap: () => showPlanEditor(context, type: PlanType.payment),
           ),
         ),
+      ],
+    );
+  }
+}
+
+/// One half of the top card: a small coloured label, the amount, one line under it.
+class _Half extends StatelessWidget {
+  const _Half({required this.label, required this.paise, required this.sub, required this.color});
+  final String label, sub;
+  final int paise;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: ts(12.5, 700, color)),
+        FittedBox(child: CountUpMoney(paise, style: ts(22, 800, p.text, tabular: true))),
+        Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12, 600, p.textDim)),
       ],
     );
   }

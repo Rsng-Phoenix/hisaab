@@ -443,10 +443,14 @@ void main() {
   testWidgets('plan upcoming', (t) async {
     await openPlan(t, 'Upcoming');
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/10_plan_upcoming.png'));
-    // The "Set aside this month" card opens the list of what it is made of, adding up to the same amount.
-    final s = AppScope.read(t.element(find.text('Set aside this month')));
+    // The top card splits bills into paid this month + still setting aside; both add up to the month's
+    // bills & set-asides, and tapping it lists what they are made of.
+    final s = AppScope.read(t.element(find.text('Paid this month')));
     final b = s.breakdown(s.currentPeriod);
-    await t.tap(find.text('Set aside this month'));
+    final split = s.commitmentsSplit(s.currentPeriod);
+    expect(split.paid + split.aside, s.picture(s.currentPeriod).committed);
+    expect(split.paid, greaterThan(0), reason: 'the seeded month has rent paid');
+    await t.tap(find.text('Paid this month'));
     await _settle(t);
     expect(find.text('Where it went'), findsOneWidget);
     expect(b.total(Line.committed), s.picture(s.currentPeriod).committed);
