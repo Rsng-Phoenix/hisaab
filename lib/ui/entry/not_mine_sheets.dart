@@ -4,29 +4,38 @@ import 'package:flutter/material.dart';
 import '../../data/models.dart';
 import '../../data/money.dart';
 import '../../data/owe.dart';
+import '../../data/split.dart';
 import '../../data/plan_icons.dart';
 import '../../data/plan_models.dart';
 import '../../state/app_state.dart';
 import '../../state/banks.dart';
-import '../../state/owes.dart';
+import '../../state/splits.dart';
+import '../split/split_screen.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
 
-/// Opens the right sheet for a popup button: "others", "aside" or "from".
+/// Opens the right screen for a popup / entry button: "split" (also "others" from older popups),
+/// "aside" or "from".
 Future<void> showNotMineSheet(BuildContext context, String what, Entry e) => switch (what) {
-  'others' => showAppSheet<void>(context, ForSomeoneSheet(entry: e)),
+  'split' || 'others' => openSplit(context, entry: e, pick: _paidBefore(context, e)),
   'aside' => showAppSheet<void>(context, SetAsideSheet(entry: e)),
   _ => showAppSheet<void>(context, FromSomeoneSheet(entry: e)),
 };
 
-/// Name chips (recent first) plus a field for a new name.
-class _PeoplePicker extends StatelessWidget {
-  const _PeoplePicker({required this.names, required this.picked, required this.onToggle, required this.input});
+/// The person this payee turned out to be last time (so the split starts with them ticked).
+List<String> _paidBefore(BuildContext context, Entry e) {
+  final who = AppScope.read(context).personForPayee(payeeOf(e));
+  return who == null ? const [] : [who.id];
+}
+
+/// Name chips (people you split with) plus a field for a new name. One pick.
+class _OnePerson extends StatelessWidget {
+  const _OnePerson({required this.names, required this.picked, required this.onPick, required this.input});
   final List<String> names;
-  final Set<String> picked;
-  final ValueChanged<String> onToggle;
+  final String? picked;
+  final ValueChanged<String> onPick;
   final TextEditingController input;
 
   @override
@@ -36,7 +45,7 @@ class _PeoplePicker extends StatelessWidget {
       final n = input.text.trim();
       if (n.isEmpty) return;
       input.clear();
-      onToggle(n);
+      onPick(n);
     }
 
     return Column(
@@ -49,8 +58,7 @@ class _PeoplePicker extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final n in names)
-                  PillChip(dense: true, label: n, selected: picked.contains(n), onTap: () => onToggle(n)),
+                for (final n in names) PillChip(dense: true, label: n, selected: picked == n, onTap: () => onPick(n)),
               ],
             ),
           ),
@@ -70,159 +78,7 @@ class _PeoplePicker extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------- for someone
-
-/// Money out that was (partly) for other people. Their part leaves your spending and goes on the
-/// Owes me tab; for someone whose money you keep, it comes out of their money instead.
-class ForSomeoneSheet extends StatefulWidget {
-  const ForSomeoneSheet({super.key, required this.entry});
-  final Entry entry;
-
-  @override
-  State<ForSomeoneSheet> createState() => _ForSomeoneSheetState();
-}
-
-class _ForSomeoneSheetState extends State<ForSomeoneSheet> {
-  final _input = TextEditingController();
-  final _amounts = <String, TextEditingController>{};
-  final _order = <String>[];
-  late bool _meToo;
-  var _typedByHand = false;
-
-  @override
-  void initState() {
-    super.initState();
-    final s = AppScope.read(context);
-    final before = s.othersOf(widget.entry.gid);
-    for (final b in before) {
-      _order.add(b.name);
-      _amounts[b.name] = TextEditingController(text: paiseToTyped(b.move.size));
-    }
-    _typedByHand = before.isNotEmpty;
-    _meToo = before.isEmpty || widget.entry.mine > 0;
-  }
-
-  @override
-  void dispose() {
-    _input.dispose();
-    for (final c in _amounts.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
-
-  void _toggle(String name) {
-    setState(() {
-      if (_order.contains(name)) {
-        _order.remove(name);
-        _amounts.remove(name)?.dispose();
-      } else {
-        _order.add(name);
-        _amounts[name] = TextEditingController();
-      }
-      if (!_typedByHand) _share();
-    });
-  }
-
-  /// Equal shares, rounded to the rupee; your share takes the rounding.
-  void _share() {
-    if (_order.isEmpty) return;
-    final heads = _order.length + (_meToo ? 1 : 0);
-    final each = (widget.entry.paise / heads / 100).round() * 100;
-    for (var i = 0; i < _order.length; i++) {
-      final last = !_meToo && i == _order.length - 1;
-      final v = last ? widget.entry.paise - each * (_order.length - 1) : each;
-      _amounts[_order[i]]!.text = paiseToTyped(v);
-    }
-  }
-
-  Map<String, int> get _shares => {for (final n in _order) n: parsePaise(_amounts[n]!.text)};
-  int get _theirs => _shares.values.fold(0, (a, v) => a + v);
-
-  @override
-  Widget build(BuildContext context) {
-    final s = AppScope.read(context);
-    final p = context.pal;
-    final e = widget.entry;
-    final theirs = _theirs;
-    final ok = _order.isNotEmpty && theirs > 0 && theirs <= e.paise && _shares.values.every((v) => v > 0);
-    final names = {...s.oweNames, ..._order}.toList();
-    return SheetScaffold(
-      title: 'For someone · ${rupees(e.paise)}',
-      trailing: e.others > 0
-          ? TextButton(
-              onPressed: () async {
-                await s.clearOthers(e);
-                if (context.mounted) {
-                  Navigator.pop(context);
-                  toast(context, 'All yours again · ${e.title}');
-                }
-              },
-              child: Text('All mine', style: ts(13, 750, p.accent)),
-            )
-          : null,
-      action: PrimaryButton(
-        label: ok ? 'Save · theirs ${rupees(theirs)}' : 'Save',
-        onTap: !ok
-            ? null
-            : () async {
-                final shares = _shares;
-                await s.payFor(e, shares);
-                if (context.mounted) {
-                  Navigator.pop(context);
-                  toast(context, 'Not yours: ${rupees(theirs)} · on Owes me');
-                }
-              },
-      ),
-      children: [
-        Text(e.title, style: ts(13.5, 600, p.textDim)),
-        const FieldLabel('Who was it for'),
-        _PeoplePicker(names: names, picked: _order.toSet(), onToggle: _toggle, input: _input),
-        const SizedBox(height: 6),
-        SwitchRow(
-          title: 'I had a share too',
-          sub: 'Off: the whole amount was theirs',
-          value: _meToo,
-          onChanged: (v) => setState(() {
-            _meToo = v;
-            _typedByHand = false;
-            _share();
-          }),
-        ),
-        if (_order.isNotEmpty) ...[
-          const FieldLabel('Their part'),
-          for (final n in _order)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Expanded(child: Text(n, style: ts(15, 700, p.text), overflow: TextOverflow.ellipsis)),
-                  SizedBox(
-                    width: 150,
-                    child: MoneyField(
-                      controller: _amounts[n]!,
-                      onChanged: (_) => setState(() => _typedByHand = true),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 4),
-          _Summary(
-            lines: [
-              'Yours ${rupees(e.paise - theirs < 0 ? 0 : e.paise - theirs)} stays in spending',
-              for (final n in _order)
-                if (parsePaise(_amounts[n]!.text) > 0) s.payForPreview(n, parsePaise(_amounts[n]!.text)),
-              if (theirs > e.paise) 'Their part is more than the payment',
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------- from someone
+// ---------------------------------------------------------------- from a friend
 
 /// Money in from a person: paying you back, their money to keep, or a loan. Not your income.
 class FromSomeoneSheet extends StatefulWidget {
@@ -243,13 +99,16 @@ class _FromSomeoneSheetState extends State<FromSomeoneSheet> {
   void initState() {
     super.initState();
     final s = AppScope.read(context);
-    _who = s.paybackMatch(widget.entry.paise)?.name;
-    final before = s.othersOf(widget.entry.gid);
-    if (before.isNotEmpty) {
-      final m = before.first.move;
-      _who = before.first.name;
-      _how = m.back > 0 ? OweIn.borrow : (m.paise < 0 ? OweIn.back : OweIn.keep);
-      _amount.text = paiseToTyped(widget.entry.others);
+    _who = s.paybackMatch(widget.entry.paise, payee: payeeOf(widget.entry))?.name;
+    final before = s.book.livePays.where((x) => x.entry == widget.entry.gid && x.to == me).firstOrNull;
+    if (before != null) {
+      _who = s.nameOf(before.from);
+      _how = switch (before.kind) {
+        PayKind.loan => OweIn.borrow,
+        PayKind.keep => OweIn.keep,
+        _ => OweIn.back,
+      };
+      _amount.text = paiseToTyped(before.paise);
     }
   }
 
@@ -267,11 +126,13 @@ class _FromSomeoneSheetState extends State<FromSomeoneSheet> {
     final e = widget.entry;
     final paise = parsePaise(_amount.text);
     final who = _who;
-    final o = who == null ? null : s.oweNamed(who);
+    final known = who == null ? null : s.personNamed(who);
+    final o = known == null ? null : s.balanceWith(known.id);
     final ok = who != null && paise > 0 && paise <= e.paise;
-    final names = {...s.oweNames, ?who}.toList();
+    final refund = who != null && _how == OweIn.back ? s.paybackRefund(who, paise) : 0;
+    final names = {for (final x in s.personBalances) x.name, ?who}.toList();
     return SheetScaffold(
-      title: 'From someone · ${rupees(e.paise)}',
+      title: 'From a friend · ${rupees(e.paise)}',
       trailing: e.others > 0
           ? TextButton(
               onPressed: () async {
@@ -292,17 +153,17 @@ class _FromSomeoneSheetState extends State<FromSomeoneSheet> {
                 await s.takeFrom(e, who, paise, _how);
                 if (context.mounted) {
                   Navigator.pop(context);
-                  toast(context, '${_how.label} · $who · not income');
+                  toast(context, '${_how.label} · $who · ${refund > 0 ? '${rupees(refund)} back to you' : 'not income'}');
                 }
               },
       ),
       children: [
         Text(e.title, style: ts(13.5, 600, p.textDim)),
         const FieldLabel('Who sent it'),
-        _PeoplePicker(
+        _OnePerson(
           names: names,
-          picked: {?who},
-          onToggle: (n) => setState(() => _who = _who == n ? null : n),
+          picked: who,
+          onPick: (n) => setState(() => _who = _who == n ? null : n),
           input: _input,
         ),
         const FieldLabel('What is it'),
@@ -317,15 +178,16 @@ class _FromSomeoneSheetState extends State<FromSomeoneSheet> {
         if (who != null && paise > 0)
           _Summary(
             lines: [
-              'Not counted as income',
+              if (refund > 0) '${rupees(refund)} back into your month: you had paid it from your own money',
+              if (paise > refund) '${refund > 0 ? 'Rest' : 'It'} is not counted as income',
               ...switch (_how) {
                 OweIn.back => [
-                  if ((o?.paise ?? 0) > 0) '$who owed you ${rupees(o!.paise)}',
-                  if (paise > (o?.paise ?? 0))
-                    '${rupees(paise - (o?.paise ?? 0))} more than they owed: kept as their money',
+                  if ((o?.owesYou ?? 0) > 0) '$who owed you ${rupees(o!.owesYou)}',
+                  if (paise > (o?.owesYou ?? 0))
+                    '${rupees(paise - (o?.owesYou ?? 0))} more than they owed: kept as their money',
                 ],
-                OweIn.keep => ['$who\'s money with you: ${rupees((o?.held ?? 0) + paise)}'],
-                OweIn.borrow => ['You will return ${rupees((o?.back ?? 0) + paise)} to $who'],
+                OweIn.keep => ['$who\'s money with you: ${rupees((o?.kept ?? 0) + paise)}'],
+                OweIn.borrow => ['You will return ${rupees((o?.borrowed ?? 0) + paise)} to $who'],
               },
               if (paise > e.paise) 'That is more than came in',
             ],

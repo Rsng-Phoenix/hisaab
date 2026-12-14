@@ -3,14 +3,14 @@ import 'dart:convert';
 
 import '../data/categories.dart';
 import '../data/models.dart';
-import '../data/owe.dart';
 import '../data/sms_record.dart';
 import '../data/sms_senders.dart';
 import '../data/store.dart';
 import '../logic/sms_parser.dart';
 import 'app_state.dart';
 import 'banks.dart';
-import 'owes.dart';
+import '../data/split.dart';
+import 'splits.dart';
 
 enum SmsOutcomeKind {
   /// Added to the ledger.
@@ -60,13 +60,13 @@ class SmsOutcome {
 
   /// Money in from someone who owes you (known UPI ID, or exactly what one person owes): the popup
   /// asks if they are paying back.
-  final Owe? payback;
+  final PersonBalance? payback;
 
   /// Today's whole allowance (with [todayLeft], how full today's bar is); null without a plan.
   final int? todayBudget;
 
-  /// Money out to someone you paid for before (same UPI ID / name): the popup asks "For them?".
-  final Owe? person;
+  /// Money out to someone you paid for before (same UPI ID / name): the split opens with them picked.
+  final Person? person;
 
   static const skipped = SmsOutcome(SmsOutcomeKind.skipped);
 }
@@ -248,7 +248,7 @@ extension SmsIntake on AppState {
       notifyId: notifyId,
       todayLeft: _todayLeft(),
       payback: t.isDebit ? null : paybackMatch(t.paise, payee: smsPayee(t)),
-      person: t.isDebit ? oweForPayee(smsPayee(t)) : null,
+      person: t.isDebit ? personForPayee(smsPayee(t)) : null,
       todayBudget: _todayBudget(),
     );
   }

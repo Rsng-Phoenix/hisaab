@@ -11,7 +11,8 @@ import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
-import '../../state/owes.dart';
+import '../../state/splits.dart';
+import '../split/settle_sheet.dart';
 import 'entry_sheet.dart';
 import 'not_mine_sheets.dart';
 
@@ -188,14 +189,23 @@ class EntryDetail extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _Action(
-                      icon: Icons.group_rounded,
-                      label: e.kind == EntryKind.spent ? 'For someone' : 'From someone',
+                      icon: e.kind == EntryKind.spent ? Icons.call_split_rounded : Icons.group_rounded,
+                      label: e.kind == EntryKind.spent ? 'Split' : 'From a friend',
                       color: p.sky,
                       active: e.others > 0,
-                      onTap: () => showNotMineSheet(context, e.kind == EntryKind.spent ? 'others' : 'from', e),
+                      onTap: () => showNotMineSheet(context, e.kind == EntryKind.spent ? 'split' : 'from', e),
                     ),
                   ),
                   if (e.kind == EntryKind.spent) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _Action(
+                        icon: Icons.handshake_rounded,
+                        label: 'Settle up',
+                        color: p.violet,
+                        onTap: () => showSettleUp(context, entry: e, to: state.personForPayee(payeeOf(e))?.id),
+                      ),
+                    ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: _Action(
@@ -220,7 +230,7 @@ class EntryDetail extends StatelessWidget {
                     e.kind == EntryKind.received ? 'Not income' : 'Not yours',
                     [
                       for (final o in state.othersOf(e.gid))
-                        '${o.name} ${rupees(o.move.size)}',
+                        '${o.name} ${rupees(o.paise)}',
                       if (e.mine > 0) 'yours ${rupees(e.mine)}',
                     ].join(' · '),
                   ),
@@ -274,7 +284,7 @@ class _Action extends StatelessWidget {
             children: [
               Icon(icon, color: c, size: 21),
               const SizedBox(height: 4),
-              Text(label, style: ts(12.5, 700, p.text)),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 700, p.text)),
             ],
           ),
         ),

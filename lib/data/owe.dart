@@ -38,6 +38,21 @@ class Owe {
   /// What you have of theirs in total (kept + to return).
   int get theirs => held + back;
 
+  /// Part of [paise] that was counted as your own spending: noted by hand or read from a split
+  /// app, not marked on a payment as "for someone". Paying that part back gives the money back to
+  /// your month. Worked out from [moves], so voiding an entry puts it right by itself.
+  int get counted {
+    var c = 0, p = 0;
+    for (final m in moves) {
+      p = _pos(p + m.paise);
+      c += m.gid == null ? m.paise : -m.refund;
+      c = c < 0 ? 0 : (c > p ? p : c);
+    }
+    // Amounts from before moves were kept were typed by hand.
+    final total = c + _pos(paise - p);
+    return total > paise ? paise : total;
+  }
+
   bool get empty => paise == 0 && held == 0 && back == 0;
 
   Owe copyWith({String? name, int? paise, int? held, int? back, List<OweMove>? moves, List<String>? payees}) => Owe(
@@ -86,7 +101,15 @@ class Owe {
 
 /// One change to a person's amounts. Each number is added (negative takes away).
 class OweMove {
-  const OweMove({required this.at, required this.what, this.gid, this.paise = 0, this.held = 0, this.back = 0});
+  const OweMove({
+    required this.at,
+    required this.what,
+    this.gid,
+    this.paise = 0,
+    this.held = 0,
+    this.back = 0,
+    this.refund = 0,
+  });
 
   final DateTime at;
 
@@ -96,6 +119,10 @@ class OweMove {
   /// The ledger entry it came from, if any.
   final String? gid;
   final int paise, held, back;
+
+  /// On a payback: the part that went back into your month, because you had counted it as your
+  /// own spending ([Owe.counted]).
+  final int refund;
 
   /// How much money this change was about (each amount moves one way only).
   int get size => paise.abs() + held.abs() + back.abs();
@@ -107,6 +134,7 @@ class OweMove {
     if (paise != 0) 'p': paise,
     if (held != 0) 'h': held,
     if (back != 0) 'b': back,
+    if (refund != 0) 'r': refund,
   };
 
   static OweMove fromJson(Map<String, Object?> j) => OweMove(
@@ -116,6 +144,7 @@ class OweMove {
     paise: (j['p'] as num? ?? 0).toInt(),
     held: (j['h'] as num? ?? 0).toInt(),
     back: (j['b'] as num? ?? 0).toInt(),
+    refund: (j['r'] as num? ?? 0).toInt(),
   );
 }
 

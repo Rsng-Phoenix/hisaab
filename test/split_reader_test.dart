@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/split_reader.dart';
 import 'package:hisaab/state/app_state.dart';
-import 'package:hisaab/state/owes.dart';
+import 'package:hisaab/state/splits.dart';
 
 void main() {
   // What the phone's text reader gives for two screenshots of one group (lines in reading order).
@@ -55,31 +55,14 @@ void main() {
     expect(readSplitLines(['Asha gets back ₹832 from Meena Rao', 'Total ₹11,935']), isEmpty);
   });
 
-  test('applying sets amounts (never adds twice), matches first names, keeps money you hold', () async {
-    final now = DateTime(2026, 12, 14, 12);
-    final s = AppState(MemoryLedgerStore(clock: () => now), clock: () => now);
-    await s.load();
-    await s.setOwe(name: 'Asha', paise: 0, held: 3200000, back: 1100000);
-    await s.saveOwe(name: 'Meena', paise: 100000);
-    final found = readSplitLines(shotYou);
-    final preview = s.splitPreview(found);
-    expect(preview.firstWhere((r) => r.found.name == 'Meena Rao').person?.name, 'Meena');
-    expect(await s.applySplit(found), 3);
-    expect(await s.applySplit(found), 0, reason: 'the same screenshots again change nothing');
-    final asha = s.oweNamed('Asha')!;
-    expect((asha.back, asha.held), (871200, 3200000));
-    expect(s.oweNamed('Meena')!.paise, 492400);
-    expect(s.oweNamed('Ravi')!.paise, 393300);
-  });
-
   test('a payment to someone you paid for before is recognised by its UPI ID next time', () async {
     final now = DateTime(2026, 12, 14, 12);
     final s = AppState(MemoryLedgerStore(clock: () => now), clock: () => now);
     await s.load();
     expect(payeeName('UPI payment'), isNull);
     expect(payeeName('Asha Soni'), 'name:asha soni');
-    expect(s.oweForPayee('asha01@okhdfc'), isNull);
-    await s.saveOwe(name: 'Asha', paise: 0);
+    expect(s.personForPayee('asha01@okhdfc'), isNull);
+    await s.ensurePerson('Asha');
     expect(s.paybackMatch(5000, payee: 'asha01@okhdfc'), isNull);
   });
 }

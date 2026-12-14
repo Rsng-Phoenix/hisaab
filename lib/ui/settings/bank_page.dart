@@ -6,7 +6,7 @@ import '../../data/money.dart';
 import '../../data/sms_senders.dart';
 import '../../state/app_state.dart';
 import '../../state/banks.dart';
-import '../../state/owes.dart';
+import '../../state/splits.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../plan/upcoming_tab.dart' show AddButton;

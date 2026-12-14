@@ -11,7 +11,7 @@ import '../../logic/period.dart';
 import '../../logic/plan_math.dart';
 import '../../state/app_state.dart';
 import '../../state/banks.dart';
-import '../../state/owes.dart';
+import '../../state/splits.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../breakdown/breakdown_view.dart';

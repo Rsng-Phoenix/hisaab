@@ -16,7 +16,8 @@ import 'package:hisaab/logic/breakdown.dart';
 import 'package:hisaab/logic/overspend.dart';
 import 'package:hisaab/state/app_state.dart';
 import 'package:hisaab/state/banks.dart';
-import 'package:hisaab/state/owes.dart';
+import 'package:hisaab/state/splits.dart';
+import 'package:hisaab/data/split.dart';
 import 'package:hisaab/state/sms_intake.dart';
 import 'package:hisaab/theme/look.dart';
 import 'package:hisaab/theme/palette.dart';
@@ -212,8 +213,8 @@ Future<AppState> _seeded({bool onboarded = true, String theme = 'dark', DateTime
   await s.add(e(EntryKind.spent, 2100, 'Groceries (DMart)', 'Groceries', 'UPI', 9, 19));
   await s.add(e(EntryKind.spent, 1000, 'Maid', 'Bills', 'UPI', 3, 9));
   await s.add(e(EntryKind.spent, 1200, 'Dinner at Toit', 'Food', 'Card', 2, 21));
-  await s.saveOwe(name: 'Ravi', paise: 800000);
-  await s.saveOwe(name: 'Nisha', paise: 210000);
+  await s.setBalance((await s.ensurePerson('Ravi')).id, owesYou: 800000, youOwe: 0);
+  await s.setBalance((await s.ensurePerson('Nisha')).id, owesYou: 210000, youOwe: 0);
   await s.add(e(EntryKind.spent, 2340, 'Big Bazaar', 'Groceries', 'Card', 6, 18));
   await s.add(e(EntryKind.received, 150, 'Amazon cashback', 'Cashback', 'UPI', 4, 12));
   await s.add(e(EntryKind.spent, 649, 'Netflix', 'Subscriptions', 'Card', 3, 21, remind: DateTime(2026, 11, 28, 10)));
@@ -337,6 +338,8 @@ void main() {
     await _settle(t);
     await t.tap(find.byIcon(Icons.add_rounded));
     await _settle(t);
+    await t.tap(find.text('Add a payment'));
+    await _settle(t);
     for (final k in ['1', '2', '5', '0']) {
       await t.tap(find.text(k).last);
       await t.pump(const Duration(milliseconds: 50));
@@ -376,6 +379,8 @@ void main() {
     await _settle(t);
     await t.tap(find.byIcon(Icons.add_rounded));
     await _settle(t);
+    await t.tap(find.text('Add a payment'));
+    await _settle(t);
     expect(t.takeException(), isNull);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/07_add_sheet_small.png'));
   });
@@ -407,6 +412,8 @@ void main() {
     await t.pumpWidget(HisaabApp(state: s));
     await _settle(t);
     await t.tap(find.byIcon(Icons.add_rounded));
+    await _settle(t);
+    await t.tap(find.text('Add a payment'));
     await _settle(t);
     await t.tap(find.text('9').last);
     await t.tap(find.text('9').last);
@@ -517,33 +524,62 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/17_home_scrolled.png'));
   });
 
-  testWidgets('owes me tab', (t) async {
+  testWidgets('split tab, a person, settle up', (t) async {
+    phone(t);
+    final s = await _seeded();
+    final ravi = s.personNamed('Ravi')!, nisha = s.personNamed('Nisha')!;
+    final house = await s.saveGroup(name: 'Flat 4B', members: [ravi.id, nisha.id]);
+    await s.saveBill(
+      Bill(
+        id: newGid(),
+        group: house.id,
+        at: s.now(),
+        title: 'DMart',
+        paise: 330000,
+        payer: nisha.id,
+        shares: {me: 110000, ravi.id: 110000, nisha.id: 110000},
+      ),
+    );
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    await t.tap(find.text('Split').last);
+    await _settle(t);
+    expect((s.owedTotal, s.youOweTotal), (900000, 0), reason: 'Ravi ₹8,000 + Nisha ₹2,100 − your ₹1,100 DMart share');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/20_split.png'));
+    await t.tap(find.text('Flat 4B'));
+    await _settle(t);
+    expect(find.textContaining('pays'), findsWidgets);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/21_group.png'));
+    await t.pageBack();
+    await _settle(t);
+    await t.tap(find.text('Ravi'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/22_person.png'));
+    await t.tap(find.text('Settle up'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/23_settle_up.png'));
+    await t.tap(find.text('Save payment'));
+    await _settle(t);
+    expect(s.balanceWith(ravi.id).owesYou, 0);
+  });
+
+  testWidgets('the + opens one menu with everything', (t) async {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded()));
     await _settle(t);
-    await t.tap(find.text('Owes me').last);
+    await t.tap(find.byIcon(Icons.add_rounded));
     await _settle(t);
-    final s = AppScope.read(t.element(find.text('Ravi')));
-    expect(s.owedTotal, 1010000);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/20_owes.png'));
-    await t.tap(find.text('Paid back').first); // Ravi, the biggest, is first
-    await _settle(t);
-    expect(s.owes.map((o) => o.name), ['Nisha']);
-    await t.tap(find.text('Someone owes me'));
-    await _settle(t);
-    await t.tap(find.text('Nisha').last); // recent name fills the field
-    await t.enterText(find.byType(TextField).last, '500');
-    await _settle(t);
-    await t.tap(find.text('Save'));
-    await _settle(t);
-    expect(s.owes.single.paise, 260000, reason: 'same name adds to what they owe');
+    expect(find.text('Split a bill'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/41_quick_menu.png'));
   });
 
   testWidgets('UPI QR screen', (t) async {
     phone(t);
     await t.pumpWidget(HisaabApp(state: await _seeded()));
     await _settle(t);
-    await t.longPress(find.byIcon(Icons.add_rounded));
+    await t.tap(find.byIcon(Icons.add_rounded));
+    await _settle(t);
+    await t.tap(find.text('My UPI QR'));
     await _settle(t);
     await t.enterText(find.byType(TextField).first, '600');
     await _settle(t);
@@ -648,6 +684,8 @@ void main() {
     await t.pumpWidget(HisaabApp(state: s));
     await _settle(t);
     await t.tap(find.byIcon(Icons.add_rounded));
+    await _settle(t);
+    await t.tap(find.text('Add a payment'));
     await _settle(t);
     expect(find.byType(GlassSheet), findsNothing); // the entry sheet has its own frame
     Navigator.of(t.element(find.text('New entry'))).pop();
@@ -801,28 +839,44 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/35_entry_actions.png'));
   });
 
-  testWidgets('for someone: their part leaves your spending and goes on Owes me', (t) async {
+  testWidgets('split a bank payment: only your share stays in spending', (t) async {
     phone(t);
     final s = await _seeded();
+    await s.saveGroup(name: 'Flat 4B', members: [s.personNamed('Ravi')!.id, s.personNamed('Nisha')!.id]);
     await t.pumpWidget(HisaabApp(state: s));
     await _settle(t);
     await _scrollHomeTo(t, 'Petrol');
     await _settle(t);
     await t.tap(find.text('Petrol').first);
     await _settle(t);
-    await t.tap(find.text('For someone'));
+    await t.tap(find.text('Split').last); // the entry's button, above the tab bar
     await _settle(t);
-    await t.tap(find.text('Nisha').last);
-    await _settle(t);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/36_for_someone.png'));
+    expect(find.text('3/3 selected'), findsOneWidget, reason: 'the only group is picked, everyone ticked');
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/36_split.png'));
     final petrol = s.entries.firstWhere((e) => e.title == 'Petrol');
     final spentBefore = s.picture(s.currentPeriod).spent;
-    await t.tap(find.textContaining('Save · theirs'));
+    await t.tap(find.text('Confirm split'));
     await _settle(t);
     final after = s.byGid(petrol.gid)!;
-    expect(after.others, (petrol.paise / 200).round() * 100, reason: 'you + Nisha: half each, to the rupee');
+    expect(after.others, petrol.paise * 2 ~/ 3);
     expect(s.picture(s.currentPeriod).spent, spentBefore - after.others);
-    expect(s.oweNamed('Nisha')!.paise, 210000 + after.others);
+    expect(s.balanceWith(s.personNamed('Nisha')!.id).owesYou, 210000 + petrol.paise ~/ 3);
+  });
+
+  testWidgets('split screen modes: share and percent', (t) async {
+    phone(t);
+    final s = await _seeded();
+    await t.pumpWidget(HisaabApp(state: s));
+    await _settle(t);
+    await t.tap(find.text('Split').last);
+    await _settle(t);
+    await t.tap(find.text('Split a bill'));
+    await _settle(t);
+    await t.enterText(find.byType(TextField).first, '900');
+    await _settle(t);
+    await t.tap(find.text('Share'));
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/36b_split_share.png'));
   });
 
   testWidgets('set aside sheet lists where the money went', (t) async {
@@ -844,7 +898,9 @@ void main() {
     final s = await _seeded();
     await s.setBank('Bank of Baroda', 70994);
     await s.setBank('Bank of India', 763700);
-    await s.setOwe(name: 'Asha', paise: 0, held: 3200000, back: 871200);
+    final asha = await s.ensurePerson('Asha');
+    await s.savePay(Pay(id: newGid(), at: s.now(), from: asha.id, to: me, paise: 3200000, kind: PayKind.keep));
+    await s.setBalance(asha.id, owesYou: 0, youOwe: 3200000 + 871200);
     await t.pumpWidget(HisaabApp(state: s));
     await _settle(t);
     expect(find.text('In bank'), findsOneWidget);
@@ -854,10 +910,12 @@ void main() {
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/39_bank_page.png'));
     await t.pageBack();
     await _settle(t);
-    await t.tap(find.text('Owes me').last);
+    await t.tap(find.text('Split').last);
     await _settle(t);
-    expect(find.text('You borrowed · to return'), findsOneWidget);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/40_owes_kept.png'));
+    await t.tap(find.text('Asha'));
+    await _settle(t);
+    expect(find.textContaining('their money with you ₹32,000'), findsOneWidget);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/40_person_kept.png'));
   });
 
   testWidgets('overspend card and log show the same numbers', (t) async {

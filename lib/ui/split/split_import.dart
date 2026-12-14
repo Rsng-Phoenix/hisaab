@@ -8,7 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../data/money.dart';
 import '../../logic/split_reader.dart';
 import '../../state/app_state.dart';
-import '../../state/owes.dart';
+import '../../state/splits.dart';
 import '../../theme/palette.dart';
 import '../../theme/theme.dart';
 import '../widgets/common.dart';
@@ -127,7 +127,7 @@ class _SplitPreviewState extends State<_SplitPreview> {
                                 'new'
                               else if (rows[i].person!.name != rows[i].found.name)
                                 'as ${rows[i].person!.name}',
-                              if (rows[i].person != null) _was(rows[i].person!.paise, rows[i].person!.back),
+                              if (rows[i].person != null) _was(rows[i].person!.owesYou, rows[i].person!.youOwe - rows[i].person!.theirs),
                             ].join(' · '),
                             style: ts(12.5, 550, p.textDim),
                           ),

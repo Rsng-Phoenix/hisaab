@@ -19,7 +19,7 @@ import '../logic/plan_math.dart';
 import '../logic/reminder_prefs.dart';
 import '../services/reminders.dart';
 import '../theme/look.dart';
-import 'owes.dart';
+import 'splits.dart';
 
 class PeriodTotals {
   const PeriodTotals({required this.income, required this.received, required this.spent, required this.moved});
@@ -81,6 +81,7 @@ class AppState extends ChangeNotifier {
     entries = await store.currentEntries();
     plans = await store.plans();
     closes = await store.closes();
+    await migrateOwes(); // once: the old Owes me list moves into the split book
     ready = true;
     notifyListeners();
     _scheduleReminders();
@@ -526,7 +527,7 @@ class AppState extends ChangeNotifier {
     return saved;
   }
 
-  /// Voiding a payment that was partly for someone also takes it out of the Owes me tab.
+  /// Voiding a payment that was split or paid back also takes it out of the split book.
   Future<Entry> setVoid(Entry e, bool voided) async {
     if (voided && e.others > 0) {
       await dropOthersOf(e.gid);

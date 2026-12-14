@@ -17,7 +17,12 @@ import 'qr/qr_screen.dart';
 import 'entry/entry_sheet.dart';
 import 'entry/not_mine_sheets.dart';
 import 'home/home_screen.dart';
-import 'owes/owes_screen.dart';
+import 'split/group_editor.dart';
+import 'split/quick_menu.dart';
+import 'split/settle_sheet.dart';
+import 'split/split_home.dart';
+import 'split/split_import.dart';
+import 'split/split_screen.dart';
 import 'plan/plan_screen.dart';
 import 'settings/sms_page.dart';
 import 'widgets/common.dart';
@@ -86,13 +91,13 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
         final what = action.substring(0, colon), gid = action.substring(colon + 1);
         if (what == 'entry') {
           _whatFor(gid);
-        } else if (const {'others', 'aside', 'from'}.contains(what)) {
+        } else if (const {'split', 'others', 'aside', 'from'}.contains(what)) {
           _notMine(what, gid);
         }
     }
   }
 
-  /// "For someone" / "Set aside" / "From someone" on a bank SMS popup.
+  /// "Split" / "From a friend" on a bank SMS popup ("For someone" / "Set aside" on older ones).
   Future<void> _notMine(String what, String gid) async {
     final e = AppScope.read(context).entries.where((x) => x.gid == gid && !x.voided).firstOrNull;
     if (e == null) {
@@ -128,6 +133,27 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     _fade.forward(from: 0);
   }
 
+  /// The big +: one sheet with everything you can add. Long-press skips it and adds a payment.
+  Future<void> _menu() async {
+    Haptics.lightImpact();
+    final pick = await showQuickMenu(context);
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case QuickAction.add:
+        await _add();
+      case QuickAction.split:
+        await openSplit(context);
+      case QuickAction.settle:
+        await showSettleUp(context);
+      case QuickAction.group:
+        await editGroup(context);
+      case QuickAction.shots:
+        await importSplitScreenshots(context);
+      case QuickAction.qr:
+        showUpiQr(context);
+    }
+  }
+
   Future<void> _add() async {
     Haptics.lightImpact();
     final state = AppScope.read(context);
@@ -151,7 +177,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
     final pages = [
       HomeScreen(onSeeAll: () => _go(1), onOwes: () => _go(2)),
       const ActivityScreen(),
-      const OwesScreen(),
+      const SplitHome(),
       const PlanScreen(),
     ];
     // Tab change: the new page fades up into place and settles on a spring.
@@ -170,7 +196,7 @@ class _ShellState extends State<Shell> with SingleTickerProviderStateMixin {
           child: IndexedStack(index: _tab, children: pages),
         ),
       ),
-      bottomNavigationBar: _GlassNav(tab: _tab, onTab: _go, onAdd: _add, onAddLong: () => showUpiQr(context)),
+      bottomNavigationBar: _GlassNav(tab: _tab, onTab: _go, onAdd: _menu, onAddLong: _add),
     );
   }
 }
@@ -189,7 +215,7 @@ class _GlassNav extends StatefulWidget {
 }
 
 class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixin {
-  // Five equal slots: Home, Activity, [+], Owes me, Plan.
+  // Five equal slots: Home, Activity, [+], Split, Plan.
   static const _slotOf = [0, 1, 3, 4];
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))
     ..value = 1;
@@ -304,8 +330,8 @@ class _GlassNavState extends State<_GlassNav> with SingleTickerProviderStateMixi
                               ),
                             ),
                             _NavItem(
-                              icon: Icons.handshake_rounded,
-                              label: 'Owes me',
+                              icon: Icons.call_split_rounded,
+                              label: 'Split',
                               on: widget.tab == 2,
                               onTap: () => widget.onTab(2),
                             ),

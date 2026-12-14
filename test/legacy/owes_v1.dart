@@ -1,13 +1,15 @@
 // Hisaab - personal money ledger. (c) 2026 BlackWolf.
+// Kept only for tests: the Owes me code used until 14 Dec 2026, so the move into the split book
+// can be checked against what it really wrote.
 import 'dart:convert';
 import 'dart:math' as math;
 
-import '../data/models.dart';
-import '../data/money.dart';
-import '../data/owe.dart';
-import '../data/store.dart';
-import '../logic/split_reader.dart';
-import 'app_state.dart';
+import 'package:hisaab/data/models.dart';
+import 'package:hisaab/data/money.dart';
+import 'package:hisaab/data/owe.dart';
+import 'package:hisaab/data/store.dart';
+import 'package:hisaab/logic/split_reader.dart';
+import 'package:hisaab/state/app_state.dart';
 
 /// How the other side of a payment looks in bank SMS: the UPI ID in the note, or the name the bank
 /// gave (only for entries that came from an SMS). Null for plain labels like "UPI payment".
@@ -177,16 +179,26 @@ extension Owes on AppState {
   }
 
   /// Money in [e] came from [name] ([paise] of it): paying back, their money to keep, or a loan.
-  /// That part is not your income.
+  /// That part is not your income, except a payback of money you had counted as your own spending
+  /// (noted by hand or from a split app): that part comes back to your month ([paybackRefund]).
   Future<Entry> takeFrom(Entry e, String name, int paise, OweIn how) async {
     final list = _withoutGid([...owes], e.gid);
     final i = _indexFor(list, name.trim());
     final o = list[i];
     final OweMove m;
+    var refund = 0;
     switch (how) {
       case OweIn.back:
         final off = math.min(o.paise, paise);
-        m = OweMove(at: e.at, what: 'Paid back · ${e.title}', gid: e.gid, paise: -off, held: paise - off);
+        refund = math.min(off, o.counted);
+        m = OweMove(
+          at: e.at,
+          what: 'Paid back · ${e.title}',
+          gid: e.gid,
+          paise: -off,
+          held: paise - off,
+          refund: refund,
+        );
       case OweIn.keep:
         m = OweMove(at: e.at, what: 'Their money to keep', gid: e.gid, held: paise);
       case OweIn.borrow:
@@ -195,7 +207,15 @@ extension Owes on AppState {
     list[i] = o.apply(m);
     _learnPayee(list, name.trim(), payeeOf(e));
     await _write(list);
-    return revise(e.copyWith(others: math.min(paise, e.paise)));
+    return revise(e.copyWith(others: math.min(paise - refund, e.paise)));
+  }
+
+  /// How much of [paise] paid back by [name] goes back into your month: the part of what they owe
+  /// that you had counted as your own spending. The rest is not income.
+  int paybackRefund(String name, int paise) {
+    final o = oweNamed(name);
+    if (o == null) return 0;
+    return math.min(math.min(o.paise, paise), o.counted);
   }
 
   /// "All mine": takes [e] back out of everyone's amounts.
