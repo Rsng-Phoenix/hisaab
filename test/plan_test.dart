@@ -114,6 +114,16 @@ void main() {
     expect(wifi.shareNow(dec, 1, linked: [moved]), 59000);
   });
 
+  test('switch on: a missed month goes to the due month, later months keep the usual share', () {
+    final bike = item('Bike', 2500, 3, DateTime(2027, 2, 5)); // Dec, Jan save; due in Feb
+    final jan = DateTime(2027, 1, 10);
+    // Dec missed. Off: ₹2,500 over Jan and Feb = ₹1,250 each.
+    expect(bike.shareNow(jan, 1), 125000);
+    // On: Jan keeps ₹834, Feb takes the rest (₹1,666).
+    expect(bike.shareNow(jan, 1, missedToDue: true), 83400);
+    expect(bike.slot(per(2027, 2), jan, const [], 1, missedToDue: true).reserve, 166600);
+  });
+
   test('prepaid 3-month plan: months in between show Covered, nothing deducted', () {
     final ott = item('OTT 3-month', 1947, 3, DateTime(2027, 1, 12), spread: false);
     final nov = ott.slot(per(2026, 11), now, const [], 1);
@@ -160,6 +170,13 @@ void main() {
       // Next month, Nov counts as missed: Dec asks ₹885.
       today = DateTime(2026, 12, 3, 12);
       expect((s.missedOf(w), s.shareNowOf(w)), (59000, 88500));
+      // Settings switch: the due month takes it instead (kept after a restart).
+      await s.setMissedToDue(true);
+      expect(s.shareNowOf(w), 59000);
+      expect(s.slotOf(w, Period.containing(DateTime(2027, 1, 5), 1)).reserve, 118000);
+      final back = AppState(s.store, clock: () => today);
+      await back.load();
+      expect(back.missedToDue, isTrue);
     });
 
     Entry spend(int rupees, {DateTime? at}) => Entry(

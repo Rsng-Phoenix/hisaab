@@ -415,6 +415,15 @@ void main() {
     await t.tap(find.byType(Hero).first);
     await _settle(t);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/09_settings.png'));
+    await t.tap(find.text('Profile & income'));
+    await _settle(t);
+    await t.dragUntilVisible(
+      find.text('Missed set-aside goes to the due month'),
+      find.byType(Scrollable).last,
+      const Offset(0, -300),
+    );
+    await _settle(t);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/43_settings_profile.png'));
   });
 
   testWidgets('save flow adds to ledger', (t) async {

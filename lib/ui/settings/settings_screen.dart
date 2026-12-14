@@ -17,9 +17,10 @@ import 'security_page.dart';
 import 'sms_page.dart';
 import 'upi_page.dart';
 import '../widgets/common.dart';
+import '../widgets/fields.dart' show SwitchRow;
 
 /// Shown in Settings and About. Kept equal to pubspec.yaml by a test (test/version_test.dart).
-const appVersion = '1.22.0';
+const appVersion = '1.23.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {
@@ -265,6 +266,13 @@ class _ProfilePageState extends State<_ProfilePage> {
         ),
         const SizedBox(height: 24),
         PrimaryButton(label: 'Save', icon: Icons.check_rounded, onTap: _save),
+        const SizedBox(height: 24),
+        SwitchRow(
+          title: 'Missed set-aside goes to the due month',
+          sub: 'Off: a missed month is spread over the months left. On: the month the bill is due takes it all.',
+          value: AppScope.of(context).missedToDue,
+          onChanged: (v) => AppScope.read(context).setMissedToDue(v),
+        ),
       ],
     );
   }

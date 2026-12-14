@@ -74,7 +74,10 @@ class AsideTick extends StatelessWidget {
       children: [
         row,
         const SizedBox(height: 4),
-        Text('${rupees(missed)} missed before, spread over the months left', style: ts(12, 600, p.amber)),
+        Text(
+          '${rupees(missed)} missed before, ${s.missedToDue ? 'added to the month it is due' : 'spread over the months left'}',
+          style: ts(12, 600, p.amber),
+        ),
       ],
     );
   }

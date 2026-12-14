@@ -248,7 +248,7 @@ class PlanItemSheet extends StatelessWidget {
                           ),
                           if (missed > 0)
                             Text(
-                              '${rupees(missed)} missed earlier, spread over the months left',
+                              '${rupees(missed)} missed earlier, ${s.missedToDue ? 'added to the month it is due' : 'spread over the months left'}',
                               style: ts(12.5, 600, p.amber),
                             ),
                         ],
@@ -300,7 +300,7 @@ class _SlotRow extends StatelessWidget {
     final p = context.pal;
     final slot = item
         .projectedFor(period)
-        .slot(period, s.now(), s.entries, s.profile.salaryDay, asides: s.asidesOf(item.id));
+        .slot(period, s.now(), s.entries, s.profile.salaryDay, asides: s.asidesOf(item.id), missedToDue: s.missedToDue);
     final (label, color, icon) = switch (slot.state) {
       DueState.covered => ('Covered', p.mint, Icons.verified_rounded),
       DueState.ends => ('Ends', p.amber, Icons.event_busy_rounded),

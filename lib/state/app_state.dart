@@ -198,11 +198,10 @@ class AppState extends ChangeNotifier {
 
   /// Bills & set-asides for a period, one part per plan item.
   List<Part> _commitments(Period p) {
-    final t = now();
     return [
       for (final i in plans)
         if (i.isPayment)
-          for (final sl in [i.slot(p, t, entries, profile.salaryDay, asides: asidesOf(i.id))])
+          for (final sl in [slotOf(i, p)])
             // Removed / finished items only count where a payment for them was actually logged.
             if (!i.archived || sl.paidHere > 0)
               Part(
@@ -240,14 +239,21 @@ class AppState extends ChangeNotifier {
 
   Asides asidesOf(String id) => _asides[id] ?? const {};
 
+  /// Settings switch: a missed set-aside goes to the month the bill is due (on), or is spread over
+  /// the months left (off, the default).
+  bool get missedToDue => setting('aside.toDue') == '1';
+  Future<void> setMissedToDue(bool on) => setSetting('aside.toDue', on ? '1' : '0');
+
   /// What [i] means for period [p] (bills you save up for use what you really set aside).
-  PlanSlot slotOf(PlanItem i, Period p) => i.slot(p, now(), entries, profile.salaryDay, asides: asidesOf(i.id));
+  PlanSlot slotOf(PlanItem i, Period p) =>
+      i.slot(p, now(), entries, profile.salaryDay, asides: asidesOf(i.id), missedToDue: missedToDue);
 
   /// Really set aside so far towards [i]'s next payment.
   int readyOf(PlanItem i) => i.readyBy(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id));
 
   /// What [i] should set aside this month (missed months already spread in).
-  int shareNowOf(PlanItem i) => i.shareNow(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id));
+  int shareNowOf(PlanItem i) =>
+      i.shareNow(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id), missedToDue: missedToDue);
 
   /// Missed in earlier months for [i] (now spread over the months left).
   int missedOf(PlanItem i) => i.missedBefore(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id));
@@ -294,14 +300,13 @@ class AppState extends ChangeNotifier {
   /// Money in the bank already promised to bills: what bills you save up for have put aside so far,
   /// plus bills due this month and not paid yet.
   int get earmarked {
-    final t = now();
     final p = currentPeriod;
     var sum = 0;
     for (final i in activePayments) {
       if (i.usesSpread) {
         sum += readyOf(i);
       } else {
-        final sl = i.slot(p, t, entries, profile.salaryDay, asides: asidesOf(i.id));
+        final sl = slotOf(i, p);
         sum += (sl.reserve - sl.paidHere).clamp(0, sl.reserve);
       }
     }
