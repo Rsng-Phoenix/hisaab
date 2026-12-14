@@ -19,7 +19,7 @@ import 'upi_page.dart';
 import '../widgets/common.dart';
 
 /// Shown in Settings and About. Kept equal to pubspec.yaml by a test (test/version_test.dart).
-const appVersion = '1.21.0';
+const appVersion = '1.22.0';
 
 /// Settings home: a short list of categories. Each category opens its own page.
 class SettingsScreen extends StatelessWidget {

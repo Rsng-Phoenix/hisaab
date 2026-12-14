@@ -516,7 +516,7 @@ void main() {
     await _settle(t);
     expect(find.text('Icon and colour'), findsOneWidget);
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('goldens/39_plan_look.png'));
-    await t.tap(find.text('Done'));
+    await t.tap(find.text('Done').last); // the sheet's Done (plan cards behind have set-aside Done chips)
     await _settle(t);
     expect(find.text('Icon and colour'), findsNothing);
   });

@@ -70,7 +70,10 @@ class _OnePerson extends StatelessWidget {
           style: ts(15, 650, p.text),
           decoration: InputDecoration(
             hintText: names.isEmpty ? 'Name' : 'Someone new',
-            suffixIcon: IconButton(icon: Icon(Icons.add_rounded, color: p.accent), onPressed: addTyped),
+            suffixIcon: IconButton(
+              icon: Icon(Icons.add_rounded, color: p.accent),
+              onPressed: addTyped,
+            ),
           ),
         ),
       ],
@@ -153,7 +156,10 @@ class _FromSomeoneSheetState extends State<FromSomeoneSheet> {
                 await s.takeFrom(e, who, paise, _how);
                 if (context.mounted) {
                   Navigator.pop(context);
-                  toast(context, '${_how.label} · $who · ${refund > 0 ? '${rupees(refund)} back to you' : 'not income'}');
+                  toast(
+                    context,
+                    '${_how.label} · $who · ${refund > 0 ? '${rupees(refund)} back to you' : 'not income'}',
+                  );
                 }
               },
       ),
@@ -282,17 +288,14 @@ class _SetAsideSheetState extends State<SetAsideSheet> {
           () => _pick(s, (x) => x.copyWith(voided: true), 'Moved to your account · not counted'),
         ),
         for (final i in s.activePayments)
-          row(
-            planIcon(i.icon),
-            Color(i.color),
-            i.name,
-            'Set aside done · ${slotSub(i)}',
-            () => _pick(
+          row(planIcon(i.icon), Color(i.color), i.name, 'Set aside done · ${slotSub(i)}', () async {
+            await s.addAsideFromEntry(i, e);
+            await _pick(
               s,
               (x) => x.copyWith(kind: EntryKind.spent, link: i.id, category: i.category),
               'Set aside for ${i.name} · done',
-            ),
-          ),
+            );
+          }),
         for (final i in s.activeGoals)
           row(
             planIcon(i.icon),

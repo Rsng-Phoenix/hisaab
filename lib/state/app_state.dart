@@ -202,7 +202,7 @@ class AppState extends ChangeNotifier {
     return [
       for (final i in plans)
         if (i.isPayment)
-          for (final sl in [i.slot(p, t, entries, profile.salaryDay)])
+          for (final sl in [i.slot(p, t, entries, profile.salaryDay, asides: asidesOf(i.id))])
             // Removed / finished items only count where a payment for them was actually logged.
             if (!i.archived || sl.paidHere > 0)
               Part(
@@ -218,6 +218,79 @@ class AppState extends ChangeNotifier {
     ];
   }
 
+  // ---------------- set aside: what you really put aside each month ----------------
+
+  static const _asidesKey = 'asides';
+  static const asideRemindDays = 3;
+
+  /// Ticks per bill: {bill id: {month index of the period: paise}}.
+  Map<String, Asides> get _asides {
+    try {
+      final raw = jsonDecode(setting(_asidesKey) ?? '{}') as Map<String, dynamic>;
+      return {
+        for (final e in raw.entries)
+          e.key: {
+            for (final x in (e.value as Map<String, dynamic>).entries) int.parse(x.key): (x.value as num).toInt(),
+          },
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Asides asidesOf(String id) => _asides[id] ?? const {};
+
+  /// What [i] means for period [p] (bills you save up for use what you really set aside).
+  PlanSlot slotOf(PlanItem i, Period p) => i.slot(p, now(), entries, profile.salaryDay, asides: asidesOf(i.id));
+
+  /// Really set aside so far towards [i]'s next payment.
+  int readyOf(PlanItem i) => i.readyBy(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id));
+
+  /// What [i] should set aside this month (missed months already spread in).
+  int shareNowOf(PlanItem i) => i.shareNow(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id));
+
+  /// Missed in earlier months for [i] (now spread over the months left).
+  int missedOf(PlanItem i) => i.missedBefore(now(), profile.salaryDay, linked: entries, asides: asidesOf(i.id));
+
+  /// Really set aside for [i] in [p] (this month by default).
+  int asideIn(PlanItem i, [Period? p]) => i.asideIn(p ?? currentPeriod, linked: entries, asides: asidesOf(i.id));
+
+  /// Ticks [i] as [paise] really set aside in [p] (this month by default). 0 clears the tick.
+  Future<void> setAside(PlanItem i, int paise, [Period? p]) async {
+    final all = {for (final e in _asides.entries) e.key: Map<int, int>.of(e.value)};
+    final mine = all.putIfAbsent(i.id, () => <int, int>{});
+    final key = monthIndex((p ?? currentPeriod).start);
+    if (paise <= 0) {
+      mine.remove(key);
+    } else {
+      mine[key] = paise;
+    }
+    if (mine.isEmpty) all.remove(i.id);
+    await setSetting(
+      _asidesKey,
+      jsonEncode({
+        for (final e in all.entries) e.key: {for (final x in e.value.entries) '${x.key}': x.value},
+      }),
+    );
+    _scheduleReminders();
+  }
+
+  /// A "Set aside done" from a bank SMS for [i]: adds to the month's tick when there is one
+  /// (without a tick the linked entry itself counts).
+  Future<void> addAsideFromEntry(PlanItem i, Entry e) async {
+    final p = Period.containing(e.at, profile.salaryDay);
+    final tick = asidesOf(i.id)[monthIndex(p.start)];
+    if (tick != null) await setAside(i, tick + e.paise, p);
+  }
+
+  /// Bills you save up for that still need money set aside this month: (bill, still to set aside).
+  List<(PlanItem, int)> get asideStillDue => [
+    for (final i in activePayments)
+      if (i.usesSpread)
+        for (final left in [shareNowOf(i) - asideIn(i)])
+          if (left > 0) (i, left),
+  ];
+
   /// Money in the bank already promised to bills: what bills you save up for have put aside so far,
   /// plus bills due this month and not paid yet.
   int get earmarked {
@@ -226,9 +299,9 @@ class AppState extends ChangeNotifier {
     var sum = 0;
     for (final i in activePayments) {
       if (i.usesSpread) {
-        sum += i.readyBy(t, profile.salaryDay);
+        sum += readyOf(i);
       } else {
-        final sl = i.slot(p, t, entries, profile.salaryDay);
+        final sl = i.slot(p, t, entries, profile.salaryDay, asides: asidesOf(i.id));
         sum += (sl.reserve - sl.paidHere).clamp(0, sl.reserve);
       }
     }
@@ -712,6 +785,20 @@ class AppState extends ChangeNotifier {
           ),
         );
       }
+    }
+    // A few days before salary day: anything not set aside yet counts as missed after it.
+    final still = asideStillDue;
+    if (still.isNotEmpty) {
+      final at = atMinutes(dayOf(currentPeriod.end).subtract(const Duration(days: asideRemindDays)), r.minutes);
+      final total = still.fold(0, (a, x) => a + x.$2);
+      out.add(
+        ReminderSpec(
+          'aside:${currentPeriod.start.millisecondsSinceEpoch}',
+          at,
+          'Set aside ${rupees(total)} before salary day',
+          '${still.map((x) => x.$1.name).join(', ')}. Not set aside by then moves to the next months.',
+        ),
+      );
     }
     if (r.daily) {
       // The next few evenings, one alarm each; today is skipped once something is logged today.

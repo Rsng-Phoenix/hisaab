@@ -17,6 +17,7 @@ import '../entry/entry_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_tile.dart';
 import '../widgets/fields.dart';
+import 'aside_tick.dart';
 import 'plan_editor.dart';
 import '../widgets/effects.dart';
 
@@ -34,7 +35,7 @@ Future<void> showPlanItem(BuildContext context, PlanItem item) => showAppSheet(c
   }
   if (days < 0) return ('Overdue by ${-days} ${-days == 1 ? 'day' : 'days'}', p.coral);
   if (days == 0) return ('Due today', p.amber);
-  final slot = i.slot(s.currentPeriod, now, s.entries, s.profile.salaryDay);
+  final slot = s.slotOf(i, s.currentPeriod);
   if (slot.state == DueState.covered) {
     return ('Covered till ${DateFormat('d MMM').format(i.nextDue.subtract(const Duration(days: 1)))}', p.mint);
   }
@@ -185,7 +186,9 @@ class PlanItemSheet extends StatelessWidget {
     }
 
     final (statusText, statusColor) = planStatus(context, s, i);
-    final ready = i.readyBy(now, s.profile.salaryDay);
+    final ready = s.readyOf(i);
+    final share = s.shareNowOf(i);
+    final missed = s.missedOf(i);
     // Next six periods: what this item means for each one.
     final periods = <Period>[];
     var per = s.currentPeriod;
@@ -221,27 +224,39 @@ class PlanItemSheet extends StatelessWidget {
           const SizedBox(height: 16),
           Panel(
             padding: const EdgeInsets.all(16),
-            child: Row(
+            child: Column(
               children: [
-                ProgressRing(
-                  value: i.paise == 0 ? 0 : ready / i.paise,
-                  color: color,
-                  size: 56,
-                  child: Icon(Icons.savings_rounded, color: color, size: 22),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${rupees(ready)} of ${rupees(i.paise)} ready', style: ts(15, 750, p.text)),
-                      Text(
-                        '${rupees(i.monthlyShare(s.profile.salaryDay))} kept aside each month',
-                        style: ts(12.5, 600, p.textDim),
+                Row(
+                  children: [
+                    ProgressRing(
+                      value: i.paise == 0 ? 0 : ready / i.paise,
+                      color: color,
+                      size: 56,
+                      child: Icon(Icons.savings_rounded, color: color, size: 22),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${rupees(ready)} of ${rupees(i.paise)} really set aside', style: ts(15, 750, p.text)),
+                          Text(
+                            share > 0
+                                ? '${rupees(share)} to set aside this month'
+                                : '${rupees(i.monthlyShare(s.profile.salaryDay))} kept aside each month',
+                            style: ts(12.5, 600, p.textDim),
+                          ),
+                          if (missed > 0)
+                            Text(
+                              '${rupees(missed)} missed earlier, spread over the months left',
+                              style: ts(12.5, 600, p.amber),
+                            ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+                if (share > 0) ...[const SizedBox(height: 12), AsideTick(item: i, showMissed: false)],
               ],
             ),
           ),
@@ -283,7 +298,9 @@ class _SlotRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = AppScope.of(context);
     final p = context.pal;
-    final slot = item.projectedFor(period).slot(period, s.now(), s.entries, s.profile.salaryDay);
+    final slot = item
+        .projectedFor(period)
+        .slot(period, s.now(), s.entries, s.profile.salaryDay, asides: s.asidesOf(item.id));
     final (label, color, icon) = switch (slot.state) {
       DueState.covered => ('Covered', p.mint, Icons.verified_rounded),
       DueState.ends => ('Ends', p.amber, Icons.event_busy_rounded),

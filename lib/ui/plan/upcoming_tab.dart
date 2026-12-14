@@ -13,6 +13,7 @@ import '../../theme/theme.dart';
 import '../breakdown/breakdown_view.dart';
 import '../widgets/common.dart';
 import '../widgets/fields.dart';
+import 'aside_tick.dart';
 import 'plan_editor.dart';
 import 'plan_item_sheet.dart';
 
@@ -145,7 +146,7 @@ class PlanCard extends StatelessWidget {
     final i = item;
     final color = context.pal.soft(Color(i.color));
     final (status, statusColor) = planStatus(context, s, i);
-    final ready = i.readyBy(s.now(), s.profile.salaryDay);
+    final ready = s.readyOf(i);
     final icon = Icon(planIcon(i.icon), color: color, size: 22);
 
     return Pressable(
@@ -153,45 +154,50 @@ class PlanCard extends StatelessWidget {
       onTap: () => showPlanItem(context, i),
       child: Panel(
         padding: const EdgeInsets.all(14),
-        child: Row(
+        child: Column(
           children: [
-            i.usesSpread
-                ? ProgressRing(value: i.paise == 0 ? 0 : ready / i.paise, color: color, size: 48, child: icon)
-                : Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: .16),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: icon,
-                  ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 700, p.text)),
-                  const SizedBox(height: 2),
-                  Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 650, statusColor)),
-                  if (!compact && i.usesSpread)
-                    Text(
-                      _savingLine(i, s.now(), s.profile.salaryDay, ready),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: ts(12, 500, p.textDim),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
+            Row(
               children: [
-                Text(rupees(i.paise), style: ts(15, 750, p.text, tabular: true)),
-                Text(i.cycleLabel, style: ts(11.5, 600, p.textFaint)),
+                i.usesSpread
+                    ? ProgressRing(value: i.paise == 0 ? 0 : ready / i.paise, color: color, size: 48, child: icon)
+                    : Container(
+                        width: 48,
+                        height: 48,
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: .16),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: icon,
+                      ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(i.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(15, 700, p.text)),
+                      const SizedBox(height: 2),
+                      Text(status, maxLines: 1, overflow: TextOverflow.ellipsis, style: ts(12.5, 650, statusColor)),
+                      if (!compact && i.usesSpread)
+                        Text(
+                          _savingLine(s, i, ready),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ts(12, 500, p.textDim),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(rupees(i.paise), style: ts(15, 750, p.text, tabular: true)),
+                    Text(i.cycleLabel, style: ts(11.5, 600, p.textFaint)),
+                  ],
+                ),
               ],
             ),
+            if (!compact && s.shareNowOf(i) > 0) ...[const SizedBox(height: 10), AsideTick(item: i)],
           ],
         ),
       ),
@@ -239,9 +245,8 @@ class _Section {
 }
 
 List<_Section> _sections(AppState s, List<PlanItem> items) {
-  final now = s.now();
   final per = s.currentPeriod;
-  int mine(List<PlanItem> xs) => xs.fold(0, (a, i) => a + i.slot(per, now, s.entries, s.profile.salaryDay).reserve);
+  int mine(List<PlanItem> xs) => xs.fold(0, (a, i) => a + s.slotOf(i, per).reserve);
   final out = <_Section>[];
   final family = <PlanItem>[];
   final mineList = <PlanItem>[];
@@ -261,9 +266,13 @@ List<_Section> _sections(AppState s, List<PlanItem> items) {
   return out;
 }
 
-/// "₹213/month · ₹0 ready", or, right after a payment, when saving for the next one begins.
-String _savingLine(PlanItem i, DateTime now, int salaryDay, int ready) {
-  final perMonth = '${rupees(i.monthlyShare(salaryDay))}/month';
+/// "₹213/month · ₹0 ready" (missed months already spread in), or, right after a payment,
+/// when saving for the next one begins.
+String _savingLine(AppState s, PlanItem i, int ready) {
+  final salaryDay = s.profile.salaryDay;
+  final now = s.now();
+  final share = s.shareNowOf(i);
+  final perMonth = '${rupees(share > 0 ? share : i.monthlyShare(salaryDay))}/month';
   final starts = i.savingStarts(salaryDay);
   if (!starts.isAfter(now)) return '$perMonth · ${rupees(ready)} ready';
   final d = DateFormat('d MMM');

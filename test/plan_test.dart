@@ -7,6 +7,7 @@ import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/period.dart';
 import 'package:hisaab/logic/plan_math.dart';
 import 'package:hisaab/logic/reminder_prefs.dart';
+import 'package:hisaab/services/reminders.dart';
 import 'package:hisaab/state/app_state.dart';
 
 void main() {
@@ -58,8 +59,9 @@ void main() {
     expect(wifi.slot(per(2026, 11), now, const [], 1).state, DueState.setAside);
     expect(wifi.slot(per(2026, 11), now, const [], 1).reserve, 59000);
     expect(wifi.slot(per(2027, 1), now, const [], 1).state, DueState.due);
-    // Added this month: only Nov counts as saved so far (no pretend savings from before).
-    expect(wifi.readyBy(now, 1), 59000);
+    // Nothing counts as ready until you tick it (no pretend savings).
+    expect(wifi.readyBy(now, 1), 0);
+    expect(wifi.readyBy(now, 1, asides: {monthIndex(DateTime(2026, 11)): 59000}), 59000);
     // Added back in September: last paid 12 Oct, so Nov is the first saving period too.
     final older = PlanItem(
       id: 'w2',
@@ -71,11 +73,45 @@ void main() {
       nextDue: DateTime(2027, 1, 12),
       createdAt: DateTime(2026, 9, 1),
     );
-    expect(older.readyBy(now, 1), 59000);
-    expect(older.readyBy(DateTime(2026, 12, 20), 1), 118000);
+    final nov = {monthIndex(DateTime(2026, 11)): 59000};
+    expect(older.readyBy(DateTime(2026, 12, 20), 1, asides: nov), 59000);
     // After paying in Jan, the next cycle (Apr) saves Feb, Mar, Apr.
     final feb = per(2027, 2);
     expect(older.projectedFor(feb).slot(feb, now, const [], 1).state, DueState.setAside);
+  });
+
+  test('a missed month is spread over the months left; the due month takes the rest', () {
+    final wifi = item('WiFi', 1770, 3, DateTime(2027, 1, 12)); // Nov, Dec save; due in Jan
+    final dec = DateTime(2026, 12, 20);
+    final nov = monthIndex(DateTime(2026, 11));
+    // Nov not ticked: missed. ₹1,770 over Dec and Jan = ₹885 each.
+    expect(wifi.missedBefore(dec, 1), 59000);
+    expect(wifi.shareNow(dec, 1), 88500);
+    expect(wifi.slot(per(2026, 11), dec, const [], 1).reserve, 0, reason: 'Nov counts only what was set aside');
+    expect(wifi.slot(per(2026, 12), dec, const [], 1).reserve, 88500);
+    expect(wifi.slot(per(2027, 1), dec, const [], 1).reserve, 88500);
+    // Part of Nov (₹300): ₹1,470 left over Dec and Jan = ₹735 each.
+    final part = {nov: 30000};
+    expect(wifi.shareNow(dec, 1, asides: part), 73500);
+    expect(wifi.missedBefore(dec, 1, asides: part), 29000);
+    // Nov done, Dec missed: Jan (due) takes everything still missing.
+    final jan = DateTime(2027, 1, 5);
+    expect(wifi.slot(per(2027, 1), jan, const [], 1, asides: {nov: 59000}).reserve, 118000);
+    expect(wifi.shareNow(jan, 1), 0, reason: 'the due month pays, nothing to set aside');
+    // A "Set aside done" bank transfer linked to the bill counts as set aside in its month.
+    final moved = Entry(
+      gid: 'm',
+      kind: EntryKind.spent,
+      paise: 59000,
+      title: 'To savings',
+      category: 'Bills',
+      method: 'UPI',
+      at: DateTime(2026, 11, 28),
+      createdAt: now,
+      link: wifi.id,
+    );
+    expect(wifi.readyBy(dec, 1, linked: [moved]), 59000);
+    expect(wifi.shareNow(dec, 1, linked: [moved]), 59000);
   });
 
   test('prepaid 3-month plan: months in between show Covered, nothing deducted', () {
@@ -104,6 +140,26 @@ void main() {
       await s.load();
       await s.saveProfile(s.profile.copyWith(monthlyPaise: 8500000, salaryDay: 1, onboarded: true));
       await s.saveMoneyPlan(s.plan.copyWith(saveTarget: 1000000));
+    });
+
+    List<ReminderSpec> bills() => s.reminderSpecs().where((x) => !x.key.startsWith('aside:')).toList();
+
+    test('ticking set aside: kept, undone, and part of it', () async {
+      await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)));
+      final w = s.planById('WiFi')!;
+      expect((s.shareNowOf(w), s.asideIn(w), s.readyOf(w)), (59000, 0, 0));
+      await s.setAside(w, 59000);
+      expect((s.asideIn(w), s.readyOf(w), s.earmarked), (59000, 59000, 59000));
+      final again = AppState(s.store, clock: () => today);
+      await again.load();
+      expect(again.asideIn(w), 59000, reason: 'saved');
+      await s.setAside(w, 20000);
+      expect(s.asideStillDue.single.$2, 39000);
+      await s.setAside(w, 0);
+      expect(s.asidesOf(w.id), isEmpty);
+      // Next month, Nov counts as missed: Dec asks ₹885.
+      today = DateTime(2026, 12, 3, 12);
+      expect((s.missedOf(w), s.shareNowOf(w)), (59000, 88500));
     });
 
     Entry spend(int rupees, {DateTime? at}) => Entry(
@@ -230,15 +286,20 @@ void main() {
 
     test('reminders: defaults are 3 days before and on the due day, at 10 AM', () async {
       await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)));
-      final specs = s.reminderSpecs();
+      final specs = bills();
       expect(specs.map((x) => x.at), [DateTime(2027, 1, 9, 10), DateTime(2027, 1, 12, 10)]);
+      // Plus one a few days before salary day while this month's set-aside is not done.
+      final aside = s.reminderSpecs().singleWhere((x) => x.key.startsWith('aside:'));
+      expect((aside.at, aside.title), (DateTime(2026, 11, 28, 10), 'Set aside ₹590 before salary day'));
+      await s.setAside(s.planById('WiFi')!, 59000);
+      expect(s.reminderSpecs().where((x) => x.key.startsWith('aside:')), isEmpty);
     });
 
     test('reminders follow Settings > Reminders', () async {
       await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)));
       await s.saveReminderPrefs(s.reminderPrefs.copyWith(billDays: 5, dueDay: false, minutes: 8 * 60 + 30));
-      expect(s.reminderSpecs().map((x) => x.at), [DateTime(2027, 1, 7, 8, 30)]);
-      expect(s.reminderSpecs().single.title, 'WiFi due in 5 days');
+      expect(bills().map((x) => x.at), [DateTime(2027, 1, 7, 8, 30)]);
+      expect(bills().single.title, 'WiFi due in 5 days');
       // Off means nothing at all, not even reminders set on an entry.
       await s.add(spend(100).copyWith(remindAt: DateTime(2026, 12, 1, 9)));
       await s.saveReminderPrefs(s.reminderPrefs.copyWith(on: false));
@@ -253,7 +314,7 @@ void main() {
     test('a bill can have its own reminder, or none', () async {
       await s.savePlanItem(item('WiFi', 1770, 3, DateTime(2027, 1, 12)).copyWith(remindDays: 1));
       await s.savePlanItem(item('Rent', 18000, 1, DateTime(2026, 12, 10)).copyWith(remindDays: ReminderPrefs.billOff));
-      final specs = s.reminderSpecs();
+      final specs = bills();
       expect(specs.map((x) => x.at), [DateTime(2027, 1, 11, 10), DateTime(2027, 1, 12, 10)]);
       expect(specs.any((x) => x.title.startsWith('Rent')), isFalse);
       expect(s.planById('WiFi')!.remindDays, 1);

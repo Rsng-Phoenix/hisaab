@@ -28,6 +28,9 @@ int ceilRupee(int paise) => ((paise + 99) ~/ 100) * 100;
 
 enum DueState { covered, setAside, due, overdue, ends, none }
 
+/// What you ticked as really set aside for one bill: period (by [monthIndex] of its start) -> paise.
+typedef Asides = Map<int, int>;
+
 /// What a payment item means for one period.
 class PlanSlot {
   const PlanSlot(this.state, this.reserve, {this.paidHere = 0});
@@ -82,13 +85,82 @@ extension PlanItemMath on PlanItem {
     return ceilRupee(paise ~/ periodsToSave(salaryDay));
   }
 
-  /// How much is set aside towards the next payment by [now] (spread items; current period counted).
-  int readyBy(DateTime now, int salaryDay) {
+  /// Every saving period of the coming payment, oldest first; the last one is the month it is due.
+  List<Period> savingPeriods(int salaryDay) {
+    final first = Period.containing(_firstSavingPeriod(salaryDay), salaryDay);
+    return [for (var k = 0; k < periodsToSave(salaryDay); k++) first.shift(k, salaryDay)];
+  }
+
+  /// What was really set aside in [p]: ticked on Plan, or moved with "Set aside done" from a bank
+  /// SMS (whichever is more; the tick already includes moves made before it).
+  int asideIn(Period p, {List<Entry> linked = const [], Asides asides = const {}}) {
+    final moved = linked
+        .where((e) => !e.voided && e.link == id && e.kind == EntryKind.spent && p.contains(e.at))
+        .fold<int>(0, (a, e) => a + e.paise);
+    final tick = asides[monthIndex(p.start)] ?? 0;
+    return tick > moved ? tick : moved;
+  }
+
+  /// What each saving period puts towards the next payment, by [monthIndex] of its start.
+  /// - Months already over: only what was really set aside (an unticked month counts 0).
+  /// - This month: what is still needed, spread evenly up to the due month (or more, if you set aside more).
+  /// - Later months: the rest, spread evenly. The due month takes whatever is still missing,
+  ///   so the bill is never short.
+  Map<int, int> asidePlan(DateTime now, int salaryDay, {List<Entry> linked = const [], Asides asides = const {}}) {
+    final ps = savingPeriods(salaryDay);
+    final cur = Period.containing(now, salaryDay).start;
+    final out = <int, int>{};
+    var have = 0;
+    for (var k = 0; k < ps.length; k++) {
+      final p = ps[k];
+      final need = paise - have < 0 ? 0 : paise - have;
+      if (k == ps.length - 1) {
+        out[monthIndex(p.start)] = need;
+        break;
+      }
+      final int part;
+      if (p.start.isBefore(cur)) {
+        part = asideIn(p, linked: linked, asides: asides).clamp(0, need);
+      } else {
+        final even = ceilRupee(need ~/ (ps.length - k)).clamp(0, need);
+        final real = p.start == cur ? asideIn(p, linked: linked, asides: asides) : 0;
+        part = (real > even ? real : even).clamp(0, need);
+      }
+      out[monthIndex(p.start)] = part;
+      have += part;
+    }
+    return out;
+  }
+
+  /// What this month should set aside (0 when this month is not a saving month or is the due month).
+  int shareNow(DateTime now, int salaryDay, {List<Entry> linked = const [], Asides asides = const {}}) {
+    if (!usesSpread) return 0;
+    final cur = Period.containing(now, salaryDay);
+    if (cur.contains(nextDue)) return 0;
+    return asidePlan(now, salaryDay, linked: linked, asides: asides)[monthIndex(cur.start)] ?? 0;
+  }
+
+  /// Missed in months already over: what an even spread would have put aside by now, minus what was.
+  int missedBefore(DateTime now, int salaryDay, {List<Entry> linked = const [], Asides asides = const {}}) {
     if (!usesSpread) return 0;
     final cur = Period.containing(now, salaryDay).start;
-    final n = periodsToSave(salaryDay);
-    final elapsed = (monthIndex(cur) - monthIndex(_firstSavingPeriod(salaryDay)) + 1).clamp(0, n);
-    return (monthlyShare(salaryDay) * elapsed).clamp(0, paise);
+    final past = savingPeriods(salaryDay).where((p) => p.start.isBefore(cur)).toList();
+    final real = past.fold(0, (a, p) => a + asideIn(p, linked: linked, asides: asides));
+    final expected = (monthlyShare(salaryDay) * past.length).clamp(0, paise);
+    return expected > real ? expected - real : 0;
+  }
+
+  /// How much is really set aside towards the next payment by [now] (this month's ticks included).
+  int readyBy(DateTime now, int salaryDay, {List<Entry> linked = const [], Asides asides = const {}}) {
+    if (!usesSpread) return 0;
+    final cur = Period.containing(now, salaryDay).start;
+    final ps = savingPeriods(salaryDay);
+    var sum = 0;
+    for (var k = 0; k < ps.length - 1; k++) {
+      if (ps[k].start.isAfter(cur)) break;
+      sum += asideIn(ps[k], linked: linked, asides: asides);
+    }
+    return sum.clamp(0, paise);
   }
 
   /// The same item as it will look after the payments due before [p] are made (for "coming months").
@@ -101,7 +173,7 @@ extension PlanItemMath on PlanItem {
     return it;
   }
 
-  PlanSlot slot(Period p, DateTime now, List<Entry> linked, int salaryDay) {
+  PlanSlot slot(Period p, DateTime now, List<Entry> linked, int salaryDay, {Asides asides = const {}}) {
     final paid = linked
         .where((e) => !e.voided && e.link == id && e.kind == EntryKind.spent && p.contains(e.at))
         .fold<int>(0, (a, e) => a + e.paise);
@@ -117,13 +189,13 @@ extension PlanItemMath on PlanItem {
     }
 
     if (usesSpread) {
-      // Spread items reserve a steady share in every saving period up to (and including) the due one.
-      final share = monthlyShare(salaryDay);
-      final first = _firstSavingPeriod(salaryDay);
-      final active = !p.start.isBefore(first) && !p.start.isAfter(nextDue);
-      if (overdue && current) return PlanSlot(DueState.overdue, share, paidHere: paid);
-      if (p.contains(nextDue)) return PlanSlot(DueState.due, share, paidHere: paid);
-      if (active) return PlanSlot(DueState.setAside, share, paidHere: paid);
+      // Spread items: each saving period takes its part of [asidePlan] (past months only what was
+      // really set aside; what was missed is spread over the months left; the due month takes the rest).
+      final plan = asidePlan(now, salaryDay, linked: linked, asides: asides);
+      final mine = plan[monthIndex(p.start)];
+      if (overdue && current) return PlanSlot(DueState.overdue, mine ?? plan.values.last, paidHere: paid);
+      if (p.contains(nextDue)) return PlanSlot(DueState.due, mine ?? 0, paidHere: paid);
+      if (mine != null) return PlanSlot(DueState.setAside, mine, paidHere: paid);
       // Paid here and already moved on to the next cycle: this period still carried its share of the old one.
       if (paid > 0) {
         return PlanSlot(DueState.due, ceilRupee(paid ~/ (repeats ? cycleMonths : 1)), paidHere: paid);
