@@ -38,6 +38,7 @@ class BankPage extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           if (list.isNotEmpty) FadeSlideIn(index: 1, child: const BankSummary()),
+          if (list.isNotEmpty) ...[const SizedBox(height: 10), const FadeSlideIn(index: 2, child: _FreeSum())],
           if (list.isEmpty && s.plan.startBalance > 0)
             FadeSlideIn(
               index: 1,
@@ -138,7 +139,7 @@ class BankSummary extends StatelessWidget {
     final bank = s.bankTotal;
     final theirs = s.theirsTotal;
     final yours = bank - theirs;
-    final settled = yours + s.owedTotal;
+    final free = s.freeAfterEverything;
     Widget cell(String label, int paise, Color color) => Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -173,16 +174,61 @@ class BankSummary extends StatelessWidget {
                 if (onTap != null) Icon(Icons.chevron_right_rounded, color: p.textFaint),
               ],
             ),
-            if (s.owedTotal > 0)
+            if (s.owedTotal > 0 || s.youOweTotal > 0 || s.earmarked > 0)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  'Once everyone pays you back: ${settled < 0 ? '−' : ''}${rupees((settled.abs() / 100).round() * 100)}',
-                  style: ts(12.5, 600, p.textDim, tabular: true),
+                child: Text.rich(
+                  TextSpan(
+                    children: [
+                      TextSpan(text: 'Free after everything ', style: ts(12.5, 600, p.textDim)),
+                      TextSpan(
+                        text: '${free < 0 ? '−' : ''}${rupees((free.abs() / 100).round() * 100)}',
+                        style: ts(12.5, 800, free < 0 ? p.coral : p.mint, tabular: true),
+                      ),
+                    ],
+                  ),
                 ),
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// "Free after everything", line by line: bank + coming back − you owe − set aside for bills.
+class _FreeSum extends StatelessWidget {
+  const _FreeSum();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context);
+    final p = context.pal;
+    Widget line(String label, int paise, {bool minus = false, bool total = false}) => Padding(
+      padding: EdgeInsets.only(top: total ? 8 : 3),
+      child: Row(
+        children: [
+          Expanded(child: Text(label, style: ts(13.5, total ? 800 : 600, total ? p.text : p.textDim))),
+          Text(
+            '${minus && paise > 0 ? '− ' : (paise < 0 ? '− ' : '')}${rupees(paise.abs())}',
+            style: ts(13.5, total ? 800 : 650, total ? (paise < 0 ? p.coral : p.mint) : p.text, tabular: true),
+          ),
+        ],
+      ),
+    );
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Free after everything', style: ts(14.5, 750, p.text)),
+          line('In bank', s.bankTotal),
+          line('Coming back to you', s.owedTotal),
+          line('You owe (incl. their money with you)', s.youOweTotal, minus: true),
+          line('Set aside for bills', s.earmarked, minus: true),
+          Divider(color: p.line, height: 14),
+          line('Free', s.freeAfterEverything, total: true),
+        ],
       ),
     );
   }

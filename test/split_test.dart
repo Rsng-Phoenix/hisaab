@@ -7,6 +7,7 @@ import 'package:hisaab/data/store.dart';
 import 'package:hisaab/logic/split_math.dart';
 import 'package:hisaab/logic/split_reader.dart';
 import 'package:hisaab/state/app_state.dart';
+import 'package:hisaab/state/banks.dart';
 import 'package:hisaab/state/sms_intake.dart';
 import 'package:hisaab/state/splits.dart';
 
@@ -173,6 +174,19 @@ void main() {
       expect(await s.applySplit(found), 0, reason: 'same screenshots again change nothing');
       expect((bal('Asha').youOwe, bal('Asha').kept), (871200 + 3200000, 3200000));
       expect(bal('Meena').owesYou, 492400);
+    });
+
+    test('free after everything = bank + coming back − you owe − set aside', () async {
+      await s.setBank('Bank of Baroda', 53200);
+      await s.setBank('Bank of India', 763700);
+      for (final (name, paise) in [('Vikas', 393300 + 1800000), ('Pooja', 492400)]) {
+        await s.setBalance((await s.ensurePerson(name)).id, owesYou: paise, youOwe: 0);
+      }
+      final her = await s.ensurePerson('Her');
+      await s.savePay(Pay(id: newGid(), at: now, from: her.id, to: me, paise: 3200000, kind: PayKind.keep));
+      await s.setBalance((await s.ensurePerson('Nisha')).id, owesYou: 0, youOwe: 871200);
+      expect(s.bankTotal + s.owedTotal, 3502600, reason: 'a real-life sum');
+      expect(s.freeAfterEverything, 3502600 - 3200000 - 871200 - s.earmarked);
     });
 
     test('Paid back on a person, then Undo', () async {

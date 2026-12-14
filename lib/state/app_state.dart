@@ -218,6 +218,23 @@ class AppState extends ChangeNotifier {
     ];
   }
 
+  /// Money in the bank already promised to bills: what bills you save up for have put aside so far,
+  /// plus bills due this month and not paid yet.
+  int get earmarked {
+    final t = now();
+    final p = currentPeriod;
+    var sum = 0;
+    for (final i in activePayments) {
+      if (i.usesSpread) {
+        sum += i.readyBy(t, profile.salaryDay);
+      } else {
+        final sl = i.slot(p, t, entries, profile.salaryDay);
+        sum += (sl.reserve - sl.paidHere).clamp(0, sl.reserve);
+      }
+    }
+    return sum;
+  }
+
   /// Bills & set-asides for a period, split in two: what was already paid from this period's money
   /// (rent paid on the 10th) and what is still being put aside for later bills. Adds up to
   /// [MonthPicture.committed].

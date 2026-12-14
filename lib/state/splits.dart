@@ -9,6 +9,7 @@ import '../data/store.dart';
 import '../logic/split_math.dart';
 import '../logic/split_reader.dart';
 import 'app_state.dart';
+import 'banks.dart';
 
 /// How the other side of a payment looks in bank SMS: the UPI ID in the note, or the name the bank
 /// gave (only for entries that came from an SMS). Null for plain labels like "UPI payment".
@@ -172,6 +173,10 @@ extension Splits on AppState {
 
   /// Everyone together: what you owe (bills, their money, loans).
   int get youOweTotal => personBalances.fold(0, (a, x) => a + x.youOwe);
+
+  /// Your money if everyone settled today and every bill already set aside for was paid:
+  /// bank + what comes back − what you owe (bills, their money, loans) − money set aside for bills.
+  int get freeAfterEverything => bankTotal + owedTotal - youOweTotal - earmarked;
 
   /// Everyone together: their money in your account (kept + borrowed).
   int get theirsTotal => personBalances.fold(0, (a, x) => a + x.theirs);
