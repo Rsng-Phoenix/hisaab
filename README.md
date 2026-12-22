@@ -15,6 +15,18 @@ your phone. No account, no server, no ads.
   set aside for bills.
 - UPI QR, CSV import and export, PDF statement, backup and restore, app lock.
 
+## Install
+
+Needs Android 9 or newer.
+
+1. Download the `.apk` from the [latest release](https://github.com/Rsng-Phoenix/hisaab/releases/latest) on your phone and open it.
+2. Android asks to allow installs from your browser or file app. Allow it once.
+3. Reading bank SMS is optional. Turn it on in Settings > Bank SMS when you want it.
+
+The app does not ask for internet permission, so it cannot send your data anywhere by itself. Backups go
+only where you choose to save them. This is an early version: keep a backup, and check its numbers
+against your bank.
+
 ## Build
 
 Flutter 3.41 (stable).
