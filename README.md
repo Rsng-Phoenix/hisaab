@@ -23,9 +23,9 @@ Needs Android 9 or newer.
 2. Android asks to allow installs from your browser or file app. Allow it once.
 3. Reading bank SMS is optional. Turn it on in Settings > Bank SMS when you want it.
 
-The app does not ask for internet permission, so it cannot send your data anywhere by itself. Backups go
-only where you choose to save them. This is an early version: keep a backup, and check its numbers
-against your bank.
+Your ledger is stored on the phone, and backups go only where you choose to save them. The installed app
+does list internet permission: it comes with a bundled library, not from Hisaab's own code. This is an
+early version: keep a backup, and check its numbers against your bank.
 
 ## Build
 
