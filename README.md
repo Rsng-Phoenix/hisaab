@@ -5,6 +5,10 @@ A simple money ledger for Android. *Every rupee, settled.*
 Hisaab keeps track of what you spend, what is coming, and who owes whom. Everything stays on
 your phone. No account, no server, no ads.
 
+https://github.com/user-attachments/assets/930d5965-0798-4ab3-8693-8e7de4c70811
+
+*Real app screens with sample data. Turn the sound on for the voiceover.*
+
 ## What it does
 
 - **Bank SMS** add payments on their own, with a small popup: what you spent and what is left today.
